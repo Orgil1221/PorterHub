@@ -89,7 +89,7 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
         <Field label="Нэр" value={name} onChangeText={setName} maxLength={60} autoComplete="name" />
         <View style={{ gap: 6 }}>
           <Text style={styles.label}>Машины төрөл</Text>
-          <Choice options={types.map((t) => ({ value: t.code, label: t.name }))} value={type} onChange={setType} />
+          <Choice options={types.filter((t) => t.active || t.code === driver?.vehicle_type).map((t) => ({ value: t.code, label: t.name }))} value={type} onChange={setType} />
         </View>
         <Field label="Загвар, даац (заавал биш)" value={model} onChangeText={setModel} maxLength={60} placeholder="Hyundai Porter 2, 1 тонн" />
         <Field label="Улсын дугаар" value={plate} onChangeText={setPlate} maxLength={12} autoCapitalize="characters" placeholder="1234 УБА" />

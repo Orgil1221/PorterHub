@@ -63,7 +63,7 @@ function SignedIn({ userId }: { userId: string }) {
         .select('id, name, phone, vehicle_type, vehicle_model, plate, photo_path, approval, status')
         .eq('id', userId)
         .maybeSingle<Driver>(),
-      supabase.from('vehicle_types').select('code, name').eq('active', true).order('sort'),
+      supabase.from('vehicle_types').select('code, name, active').order('sort'),
     ]);
     if (row.error || list.error) return setFailed(true);
     setFailed(false);

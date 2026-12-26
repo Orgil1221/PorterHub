@@ -12,7 +12,8 @@ export type Driver = {
   status: Status;
 };
 
-export type VehicleType = { code: string; name: string };
+/** Hidden types are no longer offered, but trucks registered with one still show its name. */
+export type VehicleType = { code: string; name: string; active: boolean };
 
 export type FleetTruck = { id: string; name: string; vehicle_type: string; status: Status; lat: number; lng: number };
 

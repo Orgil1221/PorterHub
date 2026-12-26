@@ -1,9 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, FlatList, KeyboardAvoidingView, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
 import type { Message } from '../lib/types';
 import { Button, colors, Notice, styles } from '../ui';
 
+const HIDDEN = 'hidden-drivers';
 const COLUMNS = 'id, driver_id, author_name, body, created_at';
 
 /** Newest first, without duplicates: a message can arrive both live and from a reload. */
@@ -21,12 +23,18 @@ export function ChatTab({ driverId }: { driverId: string }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [hidden, setHidden] = useState<string[]>([]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(HIDDEN).then((saved) => saved && setHidden(JSON.parse(saved)));
+  }, []);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('messages').select(COLUMNS).order('id', { ascending: false }).limit(100);
     if (error) return setError(explain(error));
     setError('');
-    setMessages((old) => merge(old ?? [], data));
+    // Anything older that is missing from the answer was removed by the admin.
+    setMessages((old) => merge((old ?? []).filter((m) => m.id > (data[0]?.id ?? 0)), data));
   }, []);
 
   useEffect(() => {
@@ -50,6 +58,24 @@ export function ChatTab({ driverId }: { driverId: string }) {
     };
   }, [load]);
 
+  const hide = (ids: string[]) => {
+    setHidden(ids);
+    AsyncStorage.setItem(HIDDEN, JSON.stringify(ids));
+  };
+
+  const report = async (message: Message) => {
+    const { error } = await supabase.rpc('report_message', { p_message: message.id });
+    if (error) setError(explain(error));
+    else Alert.alert('Гомдлыг хүлээн авлаа', 'Админ мессежийг шалгана.');
+  };
+
+  const options = (message: Message) =>
+    Alert.alert(message.author_name, message.body, [
+      { text: 'Болих', style: 'cancel' },
+      { text: 'Энэ хүнийг нуух', onPress: () => hide([...hidden, message.driver_id]) },
+      { text: 'Гомдол гаргах', onPress: () => report(message) },
+    ]);
+
   const send = async () => {
     const body = draft.trim();
     if (!body) return;
@@ -66,7 +92,7 @@ export function ChatTab({ driverId }: { driverId: string }) {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <FlatList
         inverted
-        data={messages ?? []}
+        data={(messages ?? []).filter((m) => !hidden.includes(m.driver_id))}
         keyExtractor={(m) => String(m.id)}
         contentContainerStyle={{ padding: 16, gap: 10 }}
         renderItem={({ item }) => {
@@ -78,7 +104,14 @@ export function ChatTab({ driverId }: { driverId: string }) {
                 backgroundColor: mine ? colors.blue : colors.ground,
               }}
             >
-              {!mine && <Text style={styles.label}>{item.author_name}</Text>}
+              {!mine && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16 }}>
+                  <Text style={[styles.label, { flexShrink: 1 }]}>{item.author_name}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Гомдол гаргах, нуух" hitSlop={14} onPress={() => options(item)}>
+                    <Text style={styles.label}>⋯</Text>
+                  </Pressable>
+                </View>
+              )}
               <Text style={[styles.text, mine && { color: colors.white }]}>{item.body}</Text>
               <Text style={{ fontSize: 12, color: mine ? '#d5e0fb' : colors.muted, textAlign: 'right' }}>{when(item.created_at)}</Text>
             </View>
@@ -88,6 +121,11 @@ export function ChatTab({ driverId }: { driverId: string }) {
       {messages?.length === 0 && <Text style={[styles.muted, { textAlign: 'center', padding: 20 }]}>Одоогоор мессеж алга. Эхлээд та бичээрэй.</Text>}
       <View style={{ padding: 12, gap: 8, borderTopWidth: 1, borderColor: colors.line }}>
         {error !== '' && <Notice>{error}</Notice>}
+        {hidden.length > 0 && (
+          <Text accessibilityRole="button" onPress={() => hide([])} style={[styles.muted, { textDecorationLine: 'underline' }]}>
+            {hidden.length} жолоочийг нуусан. Буцааж харуулах
+          </Text>
+        )}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
           <TextInput
             accessibilityLabel="Мессеж"
