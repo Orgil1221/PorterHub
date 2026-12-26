@@ -9,6 +9,7 @@ export type Driver = {
   plate: string;
   photo_path: string | null;
   approval: 'pending' | 'approved' | 'rejected' | 'blocked';
+  review_note: string | null;
   status: Status;
 };
 

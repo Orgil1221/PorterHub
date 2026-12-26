@@ -3,7 +3,7 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useRef } from "react";
-import type { Truck } from "@/lib/types";
+import type { MyTruck, Truck } from "@/lib/types";
 
 export type Point = { lat: number; lng: number };
 
@@ -22,6 +22,7 @@ export default function Map({
   start,
   moveTo,
   trucks,
+  mine,
   selected,
   onMove,
   onSelect,
@@ -29,6 +30,7 @@ export default function Map({
   start: Point;
   moveTo: Point | null;
   trucks: Truck[];
+  mine: MyTruck | null;
   selected: string | null;
   onMove: (p: Point) => void;
   onSelect: (id: string) => void;
@@ -75,7 +77,8 @@ export default function Map({
         .on("click", () => handlers.current.onSelect(t.id))
         .addTo(layer.current!);
     }
-  }, [trucks, selected]);
+    if (mine) L.marker(mine, { icon: truckIcon(true), title: mine.name, zIndexOffset: 2000, interactive: false }).addTo(layer.current!);
+  }, [trucks, mine, selected]);
 
   return <div ref={box} className="map" />;
 }

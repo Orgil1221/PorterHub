@@ -119,7 +119,8 @@ function Dashboard() {
       setError("Хадгалж чадсангүй. Дахин оролдоно уу.");
     }
   };
-  const setApproval = (driver: string, approval: Approval) => act("drivers", { driver, approval });
+  const setApproval = (driver: string, approval: Approval, note?: string) => act("drivers", { driver, approval, note });
+  const waiting: Partial<Record<Tab, number>> = { pending: summary?.pending, reports: summary?.reports, messages: summary?.messages };
 
   const list = { reports, messages, types }[tab as string] ?? drivers;
   const typeName = (code: string) => types?.find((t) => t.code === code)?.name ?? code;
@@ -144,6 +145,7 @@ function Dashboard() {
         {TABS.map((t) => (
           <button key={t.key} aria-current={tab === t.key ? "page" : undefined} onClick={() => setTab(t.key)}>
             {t.label}
+            {!!waiting[t.key] && <span className="count">{waiting[t.key]}</span>}
           </button>
         ))}
       </nav>
@@ -173,17 +175,30 @@ function Dashboard() {
                   Зөвшөөрөх
                 </button>
               )}
-              {d.approval === "pending" && (
-                <button className="secondary" onClick={() => setApproval(d.id, "rejected")}>
-                  Татгалзах
-                </button>
-              )}
               {d.approval === "approved" && (
                 <button className="danger" onClick={() => setApproval(d.id, "blocked")}>
                   Хаах
                 </button>
               )}
             </div>
+            {d.review_note && <p>Шалтгаан: {d.review_note}</p>}
+            {d.approval === "pending" && (
+              <details>
+                <summary>Татгалзах</summary>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setApproval(d.id, "rejected", String(new FormData(e.currentTarget).get("note")));
+                  }}
+                >
+                  <label>
+                    Жолоочид харагдах шалтгаан
+                    <textarea name="note" required maxLength={300} rows={2} placeholder="Улсын дугаар зурган дээр харагдахгүй байна" />
+                  </label>
+                  <button className="danger">Татгалзах</button>
+                </form>
+              </details>
+            )}
           </li>
         ))}
         {reports?.map((r) => (

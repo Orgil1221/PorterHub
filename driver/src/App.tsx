@@ -60,7 +60,7 @@ function SignedIn({ userId }: { userId: string }) {
     const [row, list] = await Promise.all([
       supabase
         .from('drivers')
-        .select('id, name, phone, vehicle_type, vehicle_model, plate, photo_path, approval, status')
+        .select('id, name, phone, vehicle_type, vehicle_model, plate, photo_path, approval, review_note, status')
         .eq('id', userId)
         .maybeSingle<Driver>(),
       supabase.from('vehicle_types').select('code, name, active').order('sort'),
@@ -106,7 +106,7 @@ function SignedIn({ userId }: { userId: string }) {
   }
 
   if (driver.approval !== 'approved') {
-    return <WaitingScreen approval={driver.approval} onRefresh={reload} onEdit={() => setEditing(true)} />;
+    return <WaitingScreen approval={driver.approval} note={driver.review_note} onRefresh={reload} onEdit={() => setEditing(true)} />;
   }
   return <MainScreen driver={driver} types={types} reload={reload} onEdit={() => setEditing(true)} />;
 }

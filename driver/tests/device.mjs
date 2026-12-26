@@ -85,9 +85,21 @@ await sleep(60_000);
 await truckNear(47.905, 106.95, 150);
 console.log('position still arrives with the app closed and the screen off');
 
+// A customer called five minutes ago and the driver has not said how it went.
+const calledAt = new Date(Date.now() - 5 * 60_000).toISOString();
+const call = { driver_id: data.user.id, caller_hash: 'test', ip_hash: 'test', created_at: calledAt };
+assert.ifError((await admin.from('calls').insert(call)).error);
+for (let i = 0; !shell('dumpsys', 'notification', '--noredact').includes('Ажилдаа тохирсон уу?'); i++) {
+  assert.ok(i < 40, 'no reminder about the call');
+  await sleep(3000);
+}
+console.log('reminder about the call shown');
+
 shell('input', 'keyevent', 'KEYCODE_WAKEUP');
 shell('wm', 'dismiss-keyguard');
 shell('monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1');
+await find(/Тохирсон уу\?/);
+picture('call-question');
 await tap(/^Чат$/);
 await find(/^Мессеж$|Бүх жолоочид/);
 picture('chat');

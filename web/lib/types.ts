@@ -14,6 +14,9 @@ export type Truck = {
   ratings: number;
 };
 
+/** The truck the customer agreed with, followed until the job ends. */
+export type MyTruck = Omit<Truck, "rating" | "ratings"> & { phone: string; plate: string };
+
 export type Job = { id: number; name: string; vehicle_type: string };
 
 export type Approval = "pending" | "approved" | "rejected" | "blocked";
@@ -27,6 +30,7 @@ export type AdminDriver = {
   plate: string;
   photo: string | null;
   approval: Approval;
+  review_note: string | null;
   status: "off" | "free" | "busy";
   created_at: string;
 };
@@ -59,4 +63,6 @@ export type AdminSummary = {
   agreed_today: number;
   calls_week: number;
   agreed_week: number;
+  reports: number;
+  messages: number;
 };

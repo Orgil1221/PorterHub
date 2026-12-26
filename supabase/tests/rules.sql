@@ -97,7 +97,14 @@ do $$ begin
   assert (select (calls, agreed) = (1, 1) from public.my_stats(1)), 'stats count the job';
 end $$;
 set local role service_role;
-do $$ begin assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'busy trucks are hidden'; end $$;
+do $$ begin
+  assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'busy trucks are hidden';
+  assert (select name || distance_m from public.my_truck(47.9185, 106.9176, 'caller')) = 'Bat0', 'the customer follows the truck they agreed with';
+  assert not exists (select 1 from public.my_truck(47.9185, 106.9176, 'someone else')), 'nobody else does';
+  update public.drivers set status = 'free' where id = '00000000-0000-0000-0000-00000000000a';
+  assert not exists (select 1 from public.my_truck(47.9185, 106.9176, 'caller')), 'the job is over';
+  update public.drivers set status = 'busy' where id = '00000000-0000-0000-0000-00000000000a';
+end $$;
 select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'other', 'ip')$$, 'not_available');
 
 -- The customer rates a confirmed job once, an hour later; the driver sees only the average.
@@ -142,8 +149,9 @@ do $$ begin assert not exists (select 1 from public.driver_locations where drive
 
 -- Blocking takes the truck off the map for good.
 set local role service_role;
-select public.set_approval('00000000-0000-0000-0000-00000000000b', 'blocked');
+select public.set_approval('00000000-0000-0000-0000-00000000000b', 'blocked', ' Гомдол олон ');
 set local role authenticated;
+do $$ begin assert (select review_note from public.drivers) = 'Гомдол олон', 'the driver sees why'; end $$;
 select pg_temp.fails_with($$select public.save_profile('Dorj', 'bongo', '', '5678УБА', null, 'v1')$$, 'blocked');
 select pg_temp.fails_with($$select public.set_status('free')$$, 'not_approved');
 select pg_temp.fails_with($$select public.delete_account()$$, 'blocked');

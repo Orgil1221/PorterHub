@@ -5,7 +5,7 @@ project_id = "teeverhub"
 major_version = 17
 
 [auth.sms]
-enable_signup = true
+enabled = true
 enable_confirmations = true
 
 # These numbers sign in with a fixed code and never receive an SMS. Local use only.

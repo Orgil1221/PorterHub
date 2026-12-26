@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Job, Truck, VehicleType } from "@/lib/types";
+import type { Job, MyTruck, Truck, VehicleType } from "@/lib/types";
 import type { Point } from "./map";
 
 const Map = dynamic(() => import("./map"), { ssr: false, loading: () => <div className="map" /> });
@@ -27,6 +27,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
   const [point, setPoint] = useState(SUKHBAATAR_SQUARE);
   const [moveTo, setMoveTo] = useState<Point | null>(null);
   const [trucks, setTrucks] = useState<Truck[] | null>(null);
+  const [mine, setMine] = useState<MyTruck | null>(null);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Truck | null>(null);
@@ -58,7 +59,11 @@ export function Finder({ types }: { types: VehicleType[] }) {
         const query = new URLSearchParams({ lat: String(point.lat), lng: String(point.lng), type });
         const res = await fetch(`/api/trucks?${query}`, { signal: abort.signal });
         if (!res.ok) throw new Error(String(res.status));
-        setTrucks(await res.json());
+        const found: { trucks: Truck[]; mine: MyTruck | null } = await res.json();
+        setTrucks(found.trucks);
+        setMine(found.mine);
+        // Keep the open card's distance current; a truck that left the list is no longer free.
+        setSelected((open) => open && (found.trucks.find((t) => t.id === open.id) ?? open));
         setOffline(false);
       } catch {
         if (!abort.signal.aborted) setOffline(true);
@@ -83,6 +88,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
           start={SUKHBAATAR_SQUARE}
           moveTo={moveTo}
           trucks={trucks ?? []}
+          mine={mine}
           selected={selected?.id ?? null}
           onMove={setPoint}
           onSelect={select}
@@ -102,10 +108,12 @@ export function Finder({ types }: { types: VehicleType[] }) {
       </div>
 
       <section className="sheet">
+        {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
         {selected ? (
           <TruckDetail
             key={selected.id}
             truck={selected}
+            free={trucks?.some((t) => t.id === selected.id) ?? true}
             typeName={typeName(selected.vehicle_type)}
             pickup={point}
             onClose={() => setSelected(null)}
@@ -205,19 +213,39 @@ function RateJob({ typeName }: { typeName: (code: string) => string }) {
   );
 }
 
-function Photo({ truck }: { truck: Truck }) {
+function Photo({ truck }: { truck: Pick<Truck, "name" | "photo"> }) {
   // Driver photos are already small uploads, so they are served as they are.
   // eslint-disable-next-line @next/next/no-img-element
   return truck.photo ? <img className="photo" src={truck.photo} alt="" /> : <span className="photo">{truck.name[0]}</span>;
 }
 
+function MyTruckCard({ truck, typeName }: { truck: MyTruck; typeName: string }) {
+  return (
+    <div className="mine">
+      <Photo truck={truck} />
+      <div className="who">
+        <small>Таны тохирсон машин</small>
+        <strong>{truck.name}</strong>
+        <small>
+          {typeName}, {truck.plate}, {distance(truck.distance_m)}
+        </small>
+      </div>
+      <a className="call" href={`tel:${truck.phone}`}>
+        Залгах
+      </a>
+    </div>
+  );
+}
+
 function TruckDetail({
   truck,
+  free,
   typeName,
   pickup,
   onClose,
 }: {
   truck: Truck;
+  free: boolean;
   typeName: string;
   pickup: Point;
   onClose: () => void;
@@ -264,9 +292,12 @@ function TruckDetail({
             {truck.name}
           </h2>
           <p>{[stars(truck), typeName, truck.vehicle_model].filter(Boolean).join(", ")}</p>
-          <p>Танаас {distance(truck.distance_m)} зайд, одоо сул</p>
+          <p>
+            Танаас {distance(truck.distance_m)} зайд, {free ? "одоо сул" : "одоо сул биш"}
+          </p>
         </div>
       </div>
+      {!free && !contact && !error && <p className="notice">{CALL_ERRORS.not_available}</p>}
       {error && <p className="notice">{error}</p>}
       {contact ? (
         <>
@@ -287,7 +318,7 @@ function TruckDetail({
         </>
       ) : (
         <>
-          <button className="primary" onClick={call} disabled={busy}>
+          <button className="primary" onClick={call} disabled={busy || !free}>
             {busy ? "Түр хүлээнэ үү…" : "Залгах"}
           </button>
           <p className="hint">Үнэ, цагаа жолоочтой шууд ярьж тохирно.</p>

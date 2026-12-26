@@ -10,7 +10,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await db()
     .from("drivers")
-    .select("id, name, phone, vehicle_type, vehicle_model, plate, photo_path, approval, status, created_at")
+    .select("id, name, phone, vehicle_type, vehicle_model, plate, photo_path, approval, review_note, status, created_at")
     .eq("approval", approval)
     .order("created_at", { ascending: false })
     .limit(500);
@@ -23,7 +23,8 @@ export async function POST(request: Request) {
   if (denied) return denied;
   const body = await request.json().catch(() => null);
   if (!isUuid(body?.driver) || !APPROVALS.includes(body?.approval)) return fail("bad_request", 400);
+  const note = typeof body.note === "string" ? body.note.slice(0, 300) : null;
 
-  const { error } = await db().rpc("set_approval", { p_driver: body.driver, p_approval: body.approval });
+  const { error } = await db().rpc("set_approval", { p_driver: body.driver, p_approval: body.approval, p_note: note });
   return error ? dbFail(error) : Response.json({ ok: true });
 }

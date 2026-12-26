@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, Text, View } from 'react-native';
 import type { Driver, VehicleType } from '../lib/types';
@@ -7,9 +8,9 @@ import { MapTab } from './MapTab';
 import { ProfileTab } from './ProfileTab';
 
 const TABS = [
-  { key: 'map', label: 'Газрын зураг' },
-  { key: 'chat', label: 'Чат' },
-  { key: 'profile', label: 'Профайл' },
+  { key: 'map', label: 'Газрын зураг', icon: 'map' },
+  { key: 'chat', label: 'Чат', icon: 'chatbubbles' },
+  { key: 'profile', label: 'Профайл', icon: 'person' },
 ] as const;
 
 type Props = { driver: Driver; types: VehicleType[]; reload: () => Promise<void>; onEdit: () => void };
@@ -40,9 +41,10 @@ export function MainScreen({ driver, types, reload, onEdit }: Props) {
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t.key }}
             onPress={() => setTab(t.key)}
-            style={{ flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center' }}
+            style={{ flex: 1, minHeight: 60, gap: 2, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text style={[styles.label, { color: tab === t.key ? colors.blue : colors.muted }]}>{t.label}</Text>
+            <Ionicons name={t.icon} size={22} color={tab === t.key ? colors.blue : colors.muted} />
+            <Text style={[styles.label, { fontSize: 13, color: tab === t.key ? colors.blue : colors.muted }]}>{t.label}</Text>
           </Pressable>
         ))}
       </View>
