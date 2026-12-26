@@ -270,20 +270,25 @@ function TypeCard({ type, save }: { type?: VehicleType; save: (body: unknown) =>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          save({ code: type?.code, name: new FormData(e.currentTarget).get("name"), active: type?.active ?? true });
+          const { name, description } = Object.fromEntries(new FormData(e.currentTarget));
+          save({ code: type?.code, name, description, active: type?.active ?? true });
         }}
       >
         <label>
           {type ? (type.active ? "Харагдаж байгаа төрөл" : "Нуусан төрөл") : "Шинэ төрөл"}
           <input name="name" defaultValue={type?.name} required maxLength={40} />
         </label>
+        <label>
+          Даац, хэмжээ
+          <input name="description" defaultValue={type?.description} maxLength={80} placeholder="1 тонн хүртэл, тэвш 2.8 м" />
+        </label>
         <div className="actions">
-          <button className={type ? "secondary" : "primary"}>{type ? "Нэр хадгалах" : "Нэмэх"}</button>
+          <button className={type ? "secondary" : "primary"}>{type ? "Хадгалах" : "Нэмэх"}</button>
           {type && (
             <button
               type="button"
               className="secondary"
-              onClick={() => save({ code: type.code, name: type.name, active: !type.active })}
+              onClick={() => save({ ...type, active: !type.active })}
             >
               {type.active ? "Нуух" : "Харуулах"}
             </button>

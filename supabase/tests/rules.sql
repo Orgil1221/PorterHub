@@ -57,6 +57,13 @@ do $$ begin
   assert (select author_name || ':' || body from public.messages where driver_id = auth.uid()) = 'Dorj:Sain uu', 'author name is filled in';
 end $$;
 select pg_temp.fails_with($$insert into public.messages (driver_id, body) values ('00000000-0000-0000-0000-00000000000a', 'fake')$$, 'row-level security');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+do $$ begin for i in 1..10 loop insert into public.messages (driver_id, body) values (auth.uid(), 'spam'); end loop; end $$;
+select pg_temp.fails_with($$insert into public.messages (driver_id, body) values (auth.uid(), 'spam')$$, 'slow_down');
+reset role;
+delete from public.messages where body = 'spam';
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 
 set local role service_role;
 do $$ begin

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
-import { stopTracking } from '../lib/tracking';
+import { scheduleBusyReminder, stopTracking } from '../lib/tracking';
 import type { Driver, VehicleType } from '../lib/types';
 import { Button, Choice, colors, Notice, styles } from '../ui';
 
@@ -53,6 +53,7 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
       return setError(explain(error)); // Leaving now would keep the truck on the map.
     }
     await stopTracking();
+    await scheduleBusyReminder(false);
     await supabase.auth.signOut({ scope: 'local' });
   };
 
@@ -65,6 +66,7 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
       const { error } = await supabase.rpc('delete_account');
       if (error) throw error;
       await stopTracking();
+      await scheduleBusyReminder(false);
       await supabase.auth.signOut({ scope: 'local' });
     } catch (e) {
       setError(explain(e as Error));

@@ -6,6 +6,8 @@ import { supabase } from './supabase';
 
 const TASK = 'share-location';
 const CHANNEL = 'calls';
+const BUSY_REMINDER = 'still-busy';
+const BUSY_REMINDER_SECONDS = 3 * 60 * 60;
 const LAST_REMINDER = 'last-reminded-call';
 
 async function send({ coords }: Location.LocationObject) {
@@ -29,6 +31,17 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
   const latest = data?.locations.at(-1);
   if (!error && latest) await send(latest);
 });
+
+/** A truck left on "busy" gets no calls, so ask after a few hours whether the job is done. */
+export async function scheduleBusyReminder(busy: boolean) {
+  await Notifications.cancelScheduledNotificationAsync(BUSY_REMINDER);
+  if (!busy) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: BUSY_REMINDER,
+    content: { title: 'Ажлаа дууссан уу?', body: 'Дууссан бол "Сул" болгоорой. Тэгвэл хэрэглэгчид танд залгаж эхэлнэ.' },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: BUSY_REMINDER_SECONDS, channelId: CHANNEL },
+  });
+}
 
 /** Starts sharing. Returns false when the driver has not allowed location. */
 export async function startTracking(): Promise<boolean> {

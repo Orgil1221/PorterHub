@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
 import { FleetMap } from '../FleetMap';
 import { explain, supabase } from '../lib/supabase';
-import { sendCurrentPosition, startTracking, stopTracking } from '../lib/tracking';
+import { scheduleBusyReminder, sendCurrentPosition, startTracking, stopTracking } from '../lib/tracking';
 import type { Call, Driver, FleetTruck, Status, VehicleType } from '../lib/types';
 import { Button, Choice, colors, Field, Notice, styles } from '../ui';
 
@@ -63,6 +63,11 @@ export function MapTab({ driver, types, reload }: Props) {
       () => setError('Байршил дамжуулж эхэлж чадсангүй. Утасныхаа байршлыг (GPS) асаана уу.'),
     );
   }, [onDuty]);
+
+  // Covers both ways into a job: the button and an answered call.
+  useEffect(() => {
+    scheduleBusyReminder(driver.status === 'busy').catch(console.warn);
+  }, [driver.status]);
 
   const change = async (status: Status) => {
     setBusy(true);

@@ -1,0 +1,21 @@
+# Applies the files in supabase/migrations that the hosted database does not have yet.
+# Needs one secret, SUPABASE_DB_URL: Supabase > Connect > Session pooler, with the database password filled in.
+name: Deploy database
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: deploy-database
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Apply new migrations
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "::error::SUPABASE_DB_URL secret is not set"; exit 1; fi
+          supabase db push --yes --db-url "$SUPABASE_DB_URL"

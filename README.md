@@ -13,9 +13,8 @@
 ### 1. Supabase
 
 1. [supabase.com](https://supabase.com) дээр шинэ төсөл нээнэ.
-2. **SQL Editor** дотор `supabase/migrations/` хавтасны бүх файлыг нэрийнх нь дарааллаар нэг нэгээр нь ажиллуулна.
-3. **Authentication > Sign In / Providers > Phone** хэсгийг асааж, SMS үйлчилгээгээ холбоно. Монголын үйлчилгээ ашиглах бол **Auth Hooks > Send SMS** ашиглана.
-   SMS холбохоос өмнө туршихын тулд мөн хэсгийн **Test phone numbers** дээр `97699112233=123456` хэлбэрээр дугаар нэмж болно.
+2. Supabase-ийн **Connect > Session pooler** хаягийг хуулж, нууц үгээ орлуулаад GitHub дээр **Settings > Secrets and variables > Actions > Secrets** хэсэгт `SUPABASE_DB_URL` нэрээр нэмнэ.
+3. GitHub дээр **Actions > Deploy database > Run workflow** дарна. Өгөгдлийн сан өөрөө үүснэ. Цаашид `supabase/migrations/` дотор шинэ файл нэмэгдэх бүрд дахин дарна.
 4. **Project Settings > API keys** хэсгээс URL, publishable key, secret key гурвыг авна.
 
 Secret key нь өгөгдлийн санд бүрэн эрхтэй. Энэ репо нийтэд нээлттэй тул түлхүүрийг хэзээ ч файлд бичиж push хийж болохгүй.
@@ -25,7 +24,17 @@ Secret key нь өгөгдлийн санд бүрэн эрхтэй. Энэ ре
 1. [vercel.com](https://vercel.com) дээр энэ репог импортолж, **Root Directory** дээр `web` гэж сонгоно.
 2. `web/.env.example` доторх утгуудыг Environment Variables дээр оруулаад Deploy дарна.
 
-### 3. Админ
+### 3. Нэвтрэх код, SMS
+
+SMS үйлчилгээгүйгээр туршихын тулд Supabase-ийн **Authentication > Sign In / Providers > Phone** хэсгийг асааж, **Test phone numbers** дээр `97699112233=123456` хэлбэрээр өөрийн дугаарыг нэмнэ.
+
+Жинхэнэ SMS илгээхдээ:
+
+1. SMS үйлчилгээ үзүүлэгчээс API түлхүүр авна, жишээ нь CallPro (MessagePro).
+2. Supabase-ийн **Authentication > Hooks > Send SMS** дээр `<вебсайтын хаяг>/api/sms-hook` хаягийг HTTPS төрлөөр нэмж, үүссэн нууц түлхүүрийг хуулна.
+3. Vercel дээр `SMS_URL`, `SMS_SUCCESS`, `SMS_HOOK_SECRET` утгуудыг оруулж, дахин Deploy хийнэ. Жишээ нь `web/.env.example` дотор бий.
+
+### 4. Админ
 
 1. Supabase-ийн **Authentication > Users > Add user** хэсэгт и-мэйл, нууц үгээр хэрэглэгч нэмнэ.
 2. **SQL Editor** дээр ажиллуулна:
@@ -36,7 +45,7 @@ Secret key нь өгөгдлийн санд бүрэн эрхтэй. Энэ ре
 
 3. `<вебсайтын хаяг>/admin` руу орж нэвтэрнэ.
 
-### 4. Жолоочийн апп
+### 5. Жолоочийн апп
 
 1. GitHub дээр **Settings > Secrets and variables > Actions > Variables** хэсэгт `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `WEB_URL` гурвыг нэмнэ. Энд secret key оруулахгүй.
 2. **Actions > Driver APK > Run workflow** дарна.

@@ -32,6 +32,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Truck | null>(null);
 
+  const typeDetail = types.find((t) => t.code === type)?.description;
   const typeName = (code: string) => types.find((t) => t.code === code)?.name ?? code;
 
   const locate = useCallback((asked: boolean) => {
@@ -127,6 +128,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
                 </button>
               ))}
             </div>
+            {typeDetail && <p className="hint">{typeDetail}</p>}
             <RateJob typeName={typeName} />
             {notice && <p className="notice">{notice}</p>}
             {offline && <p className="notice">Холболт тасарлаа. Дахин холбогдохыг оролдож байна.</p>}

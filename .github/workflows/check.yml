@@ -30,6 +30,7 @@ jobs:
       - run: npm ci
         working-directory: web
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,mailpit
+      - run: supabase db push --yes --db-url postgresql://postgres:postgres@127.0.0.1:54322/postgres # what Deploy database runs
       - run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f supabase/tests/rules.sql
       - run: |
           eval "$(supabase status -o env)"

@@ -1,5 +1,5 @@
 /** Hidden types are no longer offered, but trucks registered with one still show its name. */
-export type VehicleType = { code: string; name: string; active: boolean };
+export type VehicleType = { code: string; name: string; description: string; active: boolean };
 
 export type Truck = {
   id: string;

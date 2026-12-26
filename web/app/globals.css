@@ -101,7 +101,7 @@ h2:focus { outline: none; }
 .head { display: flex; gap: 14px; align-items: center; color: var(--muted); }
 .head .photo { width: 92px; height: 92px; border-radius: 16px; font-size: 34px; }
 .head h2 { font-size: 22px; line-height: 1.2; color: var(--ink); }
-.hint, .plate { text-align: center; }
+.detail .hint, .plate { text-align: center; }
 
 label { display: block; font-weight: 600; }
 input, textarea { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; border: 1px solid #aab3c8; border-radius: 12px; font-weight: 400; background: #fff; }
@@ -120,7 +120,7 @@ form > * + * { margin-top: 14px; }
 .totals div { padding: 14px 16px; background: var(--paper); }
 .totals dt { color: var(--muted); font-size: 14px; }
 .totals dd { margin: 0; font-size: 26px; font-weight: 700; }
-.totals dd.hint { text-align: left; font-size: 14px; font-weight: 400; }
+.totals dd.hint { font-size: 14px; font-weight: 400; }
 .cards { list-style: none; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .cards li, .cards li + li { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; gap: 6px; }
 .cards h2 { margin: 0; }
