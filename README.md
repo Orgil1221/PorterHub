@@ -58,3 +58,5 @@ psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 
 cd web && cp .env.example .env.local && npm install && npm run dev
 cd driver && cp .env.example .env && npm install && npx expo run:android
 ```
+
+GitHub дээр **Actions > Driver on a device** нь аппыг виртуал Android утсан дээр ажиллуулж, нэвтрэлт, дэлгэц унтарсан үеийн байршил, дуудлагын сануулгыг шалгана.
