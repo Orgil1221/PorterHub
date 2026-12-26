@@ -1,4 +1,6 @@
+import { demoTrucks } from "@/lib/demo";
 import { caller, db, dbFail, fail, photoUrl } from "@/lib/server";
+import { ONLINE_DEMO } from "@/lib/types";
 
 const withPhoto = <T extends { photo_path: string | null }>({ photo_path, ...truck }: T) => ({
   ...truck,
@@ -11,6 +13,7 @@ export async function GET(request: Request) {
   const lat = Number(params.get("lat") ?? NaN);
   const lng = Number(params.get("lng") ?? NaN);
   if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return fail("bad_position", 400);
+  if (ONLINE_DEMO) return Response.json(await demoTrucks(lat, lng, params.get("type")));
 
   const who = await caller();
   const [nearby, mine] = await Promise.all([

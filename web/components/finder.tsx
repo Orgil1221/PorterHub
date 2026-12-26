@@ -1,9 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { Job, MyTruck, Truck, VehicleType } from "@/lib/types";
-import type { Point } from "./map";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { NAME_KEY } from "@/lib/account";
+import { commonTypes, groupTypes } from "@/lib/fleet";
+import { ONLINE_DEMO, truckModel, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
+import { Brand } from "./brand";
+import { offset, type Point } from "./map-view";
+import { Search, type Place } from "./search";
 
 const Map = dynamic(() => import("./map"), { ssr: false, loading: () => <div className="map" /> });
 
@@ -15,25 +19,39 @@ type Contact = { phone: string; plate: string };
 const distance = (m: number) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} м` : `${(m / 1000).toFixed(1)} км`);
 const showPhone = (phone: string) => phone.replace(/^\+976(\d{4})(\d{4})$/, "$1-$2");
 
-const stars = (t: Truck) => (t.rating ? `★ ${Number(t.rating).toFixed(1)} (${t.ratings})` : "");
-
 const CALL_ERRORS: Record<string, string> = {
   not_available: "Энэ машин дөнгөж сая ажилд гарлаа. Өөр машин сонгоно уу.",
   rate_limited: "Хэт олон дугаар харлаа. Нэг цагийн дараа дахин оролдоно уу.",
 };
 
+type View = { name: "home" } | { name: "search" } | { name: "all" } | { name: "type"; code: string };
+const HOME: View = { name: "home" };
+type Size = "home" | "half" | "fit" | "full";
+
+const metres = (a: Point, b: Point) => {
+  const { east, north } = offset(a, b);
+  return Math.hypot(east, north);
+};
+
 export function Finder({ types }: { types: VehicleType[] }) {
-  const [type, setType] = useState("");
+  const [view, setView] = useState<View>(HOME);
+  const [tall, setTall] = useState(false); // a type's list pulled up over the map
   const [point, setPoint] = useState(SUKHBAATAR_SQUARE);
+  const [place, setPlace] = useState<Place | null>(null);
   const [moveTo, setMoveTo] = useState<Point | null>(null);
   const [trucks, setTrucks] = useState<Truck[] | null>(null);
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [mine, setMine] = useState<MyTruck | null>(null);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Truck | null>(null);
 
-  const typeDetail = types.find((t) => t.code === type)?.description;
+  const type = view.name === "type" ? view.code : "";
   const typeName = (code: string) => types.find((t) => t.code === code)?.name ?? code;
+  const show = (next: View) => {
+    setView(next);
+    setTall(false);
+  };
 
   const locate = useCallback((asked: boolean) => {
     const failed = () => {
@@ -52,6 +70,20 @@ export function Finder({ types }: { types: VehicleType[] }) {
 
   useEffect(() => locate(false), [locate]);
 
+  const moved = useCallback((to: Point) => {
+    // The map also reports when only its size changed.
+    setPoint((now) => (metres(now, to) < 1 ? now : to));
+    setPlace((now) => (now && metres(now.at, to) > 60 ? null : now));
+  }, []);
+
+  const pick = (found: Place | null) => {
+    setPlace(found);
+    if (!found) return;
+    setNotice("");
+    setMoveTo({ ...found.at });
+    show(HOME);
+  };
+
   useEffect(() => {
     const abort = new AbortController();
     const load = async () => {
@@ -62,6 +94,11 @@ export function Finder({ types }: { types: VehicleType[] }) {
         if (!res.ok) throw new Error(String(res.status));
         const found: { trucks: Truck[]; mine: MyTruck | null } = await res.json();
         setTrucks(found.trucks);
+        setCounts((now) => {
+          const next: Record<string, number> = type ? { ...now, [type]: 0 } : {};
+          for (const t of found.trucks) next[t.vehicle_type] = (next[t.vehicle_type] ?? 0) + 1;
+          return next;
+        });
         setMine(found.mine);
         // Keep the open card's distance current; a truck that left the list is no longer free.
         setSelected((open) => open && (found.trucks.find((t) => t.id === open.id) ?? open));
@@ -80,88 +117,320 @@ export function Finder({ types }: { types: VehicleType[] }) {
     };
   }, [point, type]);
 
-  const select = (id: string) => setSelected(trucks?.find((t) => t.id === id) ?? null);
+  // Right after a type is chosen, the list still holds every type.
+  const visible = trucks?.filter((t) => !type || t.vehicle_type === type) ?? null;
+  const select = (id: string) => setSelected(visible?.find((t) => t.id === id) ?? null);
+
+  const size: Size = selected ? "fit" : view.name === "home" ? "home" : view.name === "type" && !tall ? "half" : "full";
+  const pull = (up: boolean) => {
+    if (view.name === "type" && up !== tall) return up || tall ? setTall(up) : show(HOME);
+    if (view.name === "type") return up ? undefined : show(HOME);
+    show(up ? { name: "all" } : HOME);
+  };
+
+  const alerts = (
+    <>
+      {notice && <p className="notice">{notice}</p>}
+      {offline && <p className="notice">Холболт тасарлаа. Дахин холбогдохыг оролдож байна.</p>}
+    </>
+  );
+  const list = (
+    <>
+      {visible === null && !offline && (
+        <div className="skeleton" role="status" aria-label="Ойрхон машин хайж байна">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
+      {visible?.length === 0 && (
+        <p className="empty">Одоогоор сул машин алга. {type ? "Өөр төрөл сонгох эсвэл хэдэн" : "Хэдэн"} минутын дараа дахин харна уу.</p>
+      )}
+      <ul className="trucks">
+        {visible?.map((t) => (
+          <li key={t.id}>
+            <button onClick={() => setSelected(t)}>
+              <Photo truck={t} />
+              <span className="who">
+                <strong>{t.name}</strong>
+                <small>{(type ? [t.vehicle_model || typeName(t.vehicle_type)] : [typeName(t.vehicle_type), t.vehicle_model]).filter(Boolean).join(", ")}</small>
+                {t.rating && <Rating truck={t} />}
+              </span>
+              <span className="distance">{distance(t.distance_m)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
 
   return (
-    <main className="finder">
-      <div className="map-area">
-        <Map
-          start={SUKHBAATAR_SQUARE}
-          moveTo={moveTo}
-          trucks={trucks ?? []}
-          mine={mine}
-          selected={selected?.id ?? null}
-          onMove={setPoint}
-          onSelect={select}
+    <Sheet
+      size={size}
+      view={selected?.id ?? (view.name === "type" ? view.code : view.name)}
+      onPull={selected || view.name === "search" ? null : pull}
+      map={
+        <>
+          <Map
+            start={SUKHBAATAR_SQUARE}
+            moveTo={moveTo}
+            trucks={visible ?? []}
+            mine={mine}
+            selected={selected?.id ?? null}
+            onMove={moved}
+            onSelect={select}
+          />
+          <Brand />
+          {ONLINE_DEMO && <p className="demo-mark">Туршилт: жолооч нар зохиомол</p>}
+          <AccountButton />
+          <div className="pin" aria-hidden="true">
+            <span>Ачаа энд</span>
+          </div>
+          <button className="locate" onClick={() => locate(true)} aria-label="Миний байршил">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+            </svg>
+          </button>
+        </>
+      }
+    >
+      {selected ? (
+        <TruckDetail
+          key={selected.id}
+          truck={selected}
+          free={trucks?.some((t) => t.id === selected.id) ?? true}
+          typeName={typeName(selected.vehicle_type)}
+          pickup={point}
+          place={place?.label}
+          onClose={() => setSelected(null)}
         />
-        <div className="brand">
-          Teever<b>Hub</b>
-        </div>
-        <div className="pin" aria-hidden="true">
-          <span>Ачаа энд</span>
-        </div>
-        <button className="locate" onClick={() => locate(true)} aria-label="Миний байршил">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-          </svg>
-        </button>
-      </div>
+      ) : view.name === "home" || view.name === "search" ? (
+        <>
+          <Search
+            open={view.name === "search"}
+            place={place}
+            near={point}
+            onOpen={() => view.name !== "search" && show({ name: "search" })}
+            onClose={() => show(HOME)}
+            onPick={pick}
+            onLocate={() => locate(true)}
+          />
+          {view.name === "home" && (
+            <>
+              {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
+              {alerts}
+              <TypeTiles types={types} counts={counts} onType={(code) => show({ name: "type", code })} onAll={() => show({ name: "all" })} />
+              <RateJob typeName={typeName} />
+              <div className="wide-only">
+                <h1 className="count-title">Танд ойрхон</h1>
+                {list}
+                <Links />
+              </div>
+            </>
+          )}
+        </>
+      ) : view.name === "all" ? (
+        <>
+          <BackTitle title="Бүх машин" onBack={() => show(HOME)} />
+          {alerts}
+          <AllTypes types={types} counts={counts} onType={(code) => show({ name: "type", code })} />
+          <Links />
+        </>
+      ) : (
+        <>
+          <BackTitle
+            title={typeName(type)}
+            detail={types.find((t) => t.code === type)?.description}
+            count={visible?.length}
+            onBack={() => show(HOME)}
+          />
+          {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
+          {alerts}
+          {list}
+        </>
+      )}
+    </Sheet>
+  );
+}
 
-      <section className="sheet">
-        {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
-        {selected ? (
-          <TruckDetail
-            key={selected.id}
-            truck={selected}
-            free={trucks?.some((t) => t.id === selected.id) ?? true}
-            typeName={typeName(selected.vehicle_type)}
-            pickup={point}
-            onClose={() => setSelected(null)}
+const Links = () => (
+  <footer>
+    <a href="/jolooch">Жолооч болох</a>
+    <a href="/nuutslal">Нууцлал</a>
+  </footer>
+);
+
+function BackTitle({ title, detail, count, onBack }: { title: string; detail?: string; count?: number; onBack: () => void }) {
+  return (
+    <header className="back-title">
+      <button onClick={onBack} aria-label="Буцах">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 12H5M11 6l-6 6 6 6" />
+        </svg>
+      </button>
+      <div>
+        <h1>{title}</h1>
+        {detail && <p>{detail}</p>}
+      </div>
+      {!!count && <span className="free-count">{count} сул</span>}
+    </header>
+  );
+}
+
+/** Leads to sign-in. Calling works without it. */
+function AccountButton() {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => setName(localStorage.getItem(NAME_KEY)), []);
+  return (
+    <a className="account-button" href="/nevtreh" aria-label={name === null ? undefined : "Миний бүртгэл"}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6" />
+      </svg>
+      <span>{name === null ? "Нэвтрэх" : name || "Миний бүртгэл"}</span>
+    </a>
+  );
+}
+
+const freeText = (count: number) => (count ? `${count} сул` : "Одоо алга");
+const TypePhoto = ({ code }: { code: string }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img src={`/trucks/${truckModel(code)}-photo.webp`} alt="" />
+);
+
+function TypeTiles({ types, counts, onType, onAll }: { types: VehicleType[]; counts: Record<string, number> | null; onType: (code: string) => void; onAll: () => void }) {
+  return (
+    <div className="tiles">
+      {commonTypes(types).map((t) => (
+        <button key={t.code} onClick={() => onType(t.code)}>
+          <TypePhoto code={t.code} />
+          <strong>{t.name}</strong>
+          <small className={counts?.[t.code] ? "some" : undefined}>{counts ? freeText(counts[t.code] ?? 0) : "…"}</small>
+        </button>
+      ))}
+      <button className="all" onClick={onAll}>
+        <span className="grid-icon" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <strong>Бүгд</strong>
+        <small>Ангиллаар</small>
+      </button>
+    </div>
+  );
+}
+
+function AllTypes({ types, counts, onType }: { types: VehicleType[]; counts: Record<string, number> | null; onType: (code: string) => void }) {
+  return groupTypes(types).map((group) => (
+    <section className="group" key={group.name}>
+      <h2>{group.name}</h2>
+      <ul>
+        {group.types.map((t) => (
+          <li key={t.code}>
+            <button onClick={() => onType(t.code)}>
+              <TypePhoto code={t.code} />
+              <span className="who">
+                <strong>{t.name}</strong>
+                {t.description && <small className="wrap">{t.description}</small>}
+              </span>
+              <span className={counts?.[t.code] ? "free-count" : "free-count none"}>{counts ? freeText(counts[t.code] ?? 0) : "…"}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ));
+}
+
+const HANDLE = 28;
+
+/**
+ * The map with a sheet over its lower part; beside it on wide screens. The sheet is as tall as its size asks,
+ * and the map ends where the sheet begins, except under a full sheet, which only visits.
+ */
+function Sheet({ size, view, map, onPull, children }: { size: Size; view: string; map: ReactNode; onPull: ((up: boolean) => void) | null; children: ReactNode }) {
+  const [content, setContent] = useState(212);
+  const [below, setBelow] = useState("240px"); // how much of the screen the map leaves to the sheet
+  const [drag, setDrag] = useState<number | null>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const from = useRef(0);
+  const swiped = useRef(false);
+
+  useEffect(() => {
+    const watch = new ResizeObserver(() => setContent(Math.ceil(inner.current!.offsetHeight)));
+    watch.observe(inner.current!);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    body.current!.scrollTop = 0;
+  }, [view]);
+
+  const whole = content + HANDLE;
+  const height = { home: `min(${whole}px, 64dvh)`, half: "56dvh", fit: `min(${whole}px, 82dvh)`, full: "calc(100dvh - 64px - env(safe-area-inset-top))" }[size];
+  useEffect(() => {
+    if (size !== "full") setBelow(`min(${height}, 64dvh)`);
+  }, [size, height]);
+
+  return (
+    <main className="finder" style={{ "--sheet": height, "--below": below, "--drag": `${drag ?? 0}px` } as CSSProperties}>
+      <div className="map-area">{map}</div>
+      <section className={drag === null ? `sheet ${size}` : `sheet ${size} dragged`}>
+        {onPull ? (
+          <button
+            className="handle"
+            aria-label={size === "full" ? "Самбарыг багасгах" : "Самбарыг томруулах"}
+            onPointerDown={(e) => {
+              from.current = e.clientY;
+              swiped.current = false;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDrag(0);
+            }}
+            onPointerMove={(e) => {
+              if (drag !== null) setDrag(e.clientY - from.current);
+            }}
+            onPointerUp={(e) => {
+              const moved = e.clientY - from.current;
+              swiped.current = Math.abs(moved) > 8;
+              setDrag(null);
+              if (Math.abs(moved) > 40) onPull(moved < 0);
+            }}
+            onPointerCancel={() => setDrag(null)}
+            onClick={() => {
+              // A swipe also ends in a click; it has already been handled.
+              if (!swiped.current) onPull(size !== "full");
+              swiped.current = false;
+            }}
           />
         ) : (
-          <>
-            <div className="types" role="radiogroup" aria-label="Машины төрөл">
-              {[{ code: "", name: "Бүгд" }, ...types.filter((t) => t.active)].map((t) => (
-                <button key={t.code} role="radio" aria-checked={type === t.code} onClick={() => setType(t.code)}>
-                  {t.name}
-                </button>
-              ))}
-            </div>
-            {typeDetail && <p className="hint">{typeDetail}</p>}
-            <RateJob typeName={typeName} />
-            {notice && <p className="notice">{notice}</p>}
-            {offline && <p className="notice">Холболт тасарлаа. Дахин холбогдохыг оролдож байна.</p>}
-            {trucks === null && !offline && <p className="empty">Ойрхон машин хайж байна…</p>}
-            {trucks?.length === 0 && (
-              <p className="empty">
-                Одоогоор сул машин алга. {type ? "Өөр төрөл сонгох эсвэл хэдэн минутын дараа дахин харна уу." : "Хэдэн минутын дараа дахин харна уу."}
-              </p>
-            )}
-            <ul className="trucks">
-              {trucks?.map((t) => (
-                <li key={t.id}>
-                  <button onClick={() => setSelected(t)}>
-                    <Photo truck={t} />
-                    <span className="who">
-                      <strong>{t.name}</strong>
-                      <small>{[stars(t), typeName(t.vehicle_type), t.vehicle_model].filter(Boolean).join(", ")}</small>
-                    </span>
-                    <span className="distance">{distance(t.distance_m)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <footer>
-              <a href="/jolooch">Жолооч болох</a>
-              <a href="/nuutslal">Нууцлал</a>
-            </footer>
-          </>
+          <div className="handle still" />
         )}
+        <div className="sheet-body" ref={body}>
+          <div className="sheet-content" ref={inner}>
+            {children}
+          </div>
+        </div>
       </section>
     </main>
   );
 }
+
+function Rating({ truck }: { truck: Truck }) {
+  return (
+    <span className="rating" aria-label={`Үнэлгээ ${Number(truck.rating).toFixed(1)}, ${truck.ratings} хүн`}>
+      <span aria-hidden="true">★</span> {Number(truck.rating).toFixed(1)} <small>({truck.ratings})</small>
+    </span>
+  );
+}
+
+const PhoneIcon = () => (
+  <svg className="phone" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02z" />
+  </svg>
+);
 
 /** Asks a returning customer about a job the driver confirmed. */
 function RateJob({ typeName }: { typeName: (code: string) => string }) {
@@ -215,10 +484,10 @@ function RateJob({ typeName }: { typeName: (code: string) => string }) {
   );
 }
 
-function Photo({ truck }: { truck: Pick<Truck, "name" | "photo"> }) {
+function Photo({ truck }: { truck: Pick<Truck, "vehicle_type" | "photo"> }) {
   // Driver photos are already small uploads, so they are served as they are.
   // eslint-disable-next-line @next/next/no-img-element
-  return truck.photo ? <img className="photo" src={truck.photo} alt="" /> : <span className="photo">{truck.name[0]}</span>;
+  return <img className="photo" src={truck.photo ?? `/trucks/${truckModel(truck.vehicle_type)}-photo.webp`} alt="" />;
 }
 
 function MyTruckCard({ truck, typeName }: { truck: MyTruck; typeName: string }) {
@@ -232,9 +501,12 @@ function MyTruckCard({ truck, typeName }: { truck: MyTruck; typeName: string }) 
           {typeName}, {truck.plate}, {distance(truck.distance_m)}
         </small>
       </div>
-      <a className="call" href={`tel:${truck.phone}`}>
-        Залгах
-      </a>
+      {!ONLINE_DEMO && (
+        <a className="call" href={`tel:${truck.phone}`}>
+          <PhoneIcon />
+          Залгах
+        </a>
+      )}
     </div>
   );
 }
@@ -244,12 +516,14 @@ function TruckDetail({
   free,
   typeName,
   pickup,
+  place,
   onClose,
 }: {
   truck: Truck;
   free: boolean;
   typeName: string;
   pickup: Point;
+  place?: string;
   onClose: () => void;
 }) {
   const [contact, setContact] = useState<Contact | null>(null);
@@ -271,7 +545,7 @@ function TruckDetail({
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
       setContact(body);
-      location.href = `tel:${body.phone}`;
+      if (!ONLINE_DEMO) location.href = `tel:${body.phone}`;
     } catch (e) {
       setError(CALL_ERRORS[(e as Error).message] ?? "Холбогдож чадсангүй. Дахин оролдоно уу.");
     } finally {
@@ -280,7 +554,7 @@ function TruckDetail({
   };
 
   const here = `https://maps.google.com/?q=${pickup.lat.toFixed(6)},${pickup.lng.toFixed(6)}`;
-  const sms = [`Ачаа авах газар: ${here}`, note.trim()].filter(Boolean).join("\n");
+  const sms = [`Ачаа авах газар: ${[place, here].filter(Boolean).join(", ")}`, note.trim()].filter(Boolean).join("\n");
 
   return (
     <div className="detail">
@@ -293,17 +567,25 @@ function TruckDetail({
           <h2 ref={heading} tabIndex={-1}>
             {truck.name}
           </h2>
-          <p>{[stars(truck), typeName, truck.vehicle_model].filter(Boolean).join(", ")}</p>
-          <p>
-            Танаас {distance(truck.distance_m)} зайд, {free ? "одоо сул" : "одоо сул биш"}
-          </p>
+          <p>{[typeName, truck.vehicle_model].filter(Boolean).join(", ")}</p>
+          {truck.rating && <Rating truck={truck} />}
         </div>
       </div>
+      <p className={free ? "state free" : "state"}>
+        <b>{free ? "Одоо сул" : "Одоо сул биш"}</b>
+        <span>Танаас {distance(truck.distance_m)} зайд</span>
+      </p>
       {!free && !contact && !error && <p className="notice">{CALL_ERRORS.not_available}</p>}
       {error && <p className="notice">{error}</p>}
-      {contact ? (
+      {contact && ONLINE_DEMO ? (
+        <p className="notice">
+          Туршилтын хувилбар тул утас руу залгахгүй. Жинхэнэ хувилбарт энд жолоочийн дугаар гарч, шууд залгана. 20 секундийн дараа
+          жолооч &quot;тохирсон&quot; болж, нүүр хэсэгт харагдана.
+        </p>
+      ) : contact ? (
         <>
           <a className="primary" href={`tel:${contact.phone}`}>
+            <PhoneIcon />
             {showPhone(contact.phone)} руу залгах
           </a>
           <p className="plate">
@@ -321,6 +603,7 @@ function TruckDetail({
       ) : (
         <>
           <button className="primary" onClick={call} disabled={busy || !free}>
+            <PhoneIcon />
             {busy ? "Түр хүлээнэ үү…" : "Залгах"}
           </button>
           <p className="hint">Үнэ, цагаа жолоочтой шууд ярьж тохирно.</p>

@@ -1,3 +1,10 @@
+/** Shown online with invented drivers and no database. See lib/demo.ts. */
+export const ONLINE_DEMO = process.env.NEXT_PUBLIC_ONLINE_DEMO === "1";
+
+const DRAWN = ["porter", "bongo", "amjirgaa", "mayati", "kran", "tonn5", "samosval", "shlanz"];
+/** Which of the drawn trucks in public/trucks stands for this type. Types added by an admin look like a Porter. */
+export const truckModel = (type: string) => (DRAWN.includes(type) ? type : "porter");
+
 /** Hidden types are no longer offered, but trucks registered with one still show its name. */
 export type VehicleType = { code: string; name: string; description: string; active: boolean };
 
