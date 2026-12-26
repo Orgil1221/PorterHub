@@ -1,0 +1,32 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient } from '@supabase/supabase-js';
+import { AppState } from 'react-native';
+
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+export const configured = Boolean(url && key);
+
+export const supabase = createClient(url || 'http://not-configured.invalid', key || 'none', {
+  auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+});
+
+AppState.addEventListener('change', (state) => {
+  if (state === 'active') supabase.auth.startAutoRefresh();
+  else supabase.auth.stopAutoRefresh();
+});
+
+const MESSAGES: Record<string, string> = {
+  not_approved: 'Таны бүртгэл одоогоор зөвшөөрөгдөөгүй байна.',
+  blocked: 'Таны бүртгэл хаагдсан байна.',
+  phone_not_verified: 'Утасны дугаараа дахин баталгаажуулна уу.',
+  call_not_found: 'Энэ дуудлагад аль хэдийн хариулсан байна.',
+  otp_expired: 'Код буруу эсвэл хугацаа нь дууссан байна.',
+  over_sms_send_rate_limit: 'Код саяхан илгээсэн. Нэг минутын дараа дахин оролдоно уу.',
+  sms_send_failed: 'Код илгээж чадсангүй. Түр хүлээгээд дахин оролдоно уу.',
+};
+
+/** What to tell the driver about a failed request. */
+export function explain(error: { message: string; code?: string }): string {
+  return MESSAGES[error.code ?? ''] ?? MESSAGES[error.message] ?? 'Холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
+}

@@ -60,9 +60,9 @@ h2:focus { outline: none; }
 }
 .locate svg { width: 26px; fill: none; stroke: var(--blue); stroke-width: 2; stroke-linecap: round; }
 
-.truck-marker { border-radius: 50%; background: var(--green); border: 3px solid #fff; box-shadow: 0 2px 8px #16203a55; display: grid; place-items: center; }
+.leaflet-container .truck-marker { border-radius: 50%; background: var(--green); border: 3px solid #fff; box-shadow: 0 2px 8px #16203a55; display: grid; place-items: center; }
 .truck-marker svg { width: 24px; fill: #fff; }
-.truck-marker.selected { background: var(--amber); }
+.leaflet-container .truck-marker.selected { background: var(--amber); }
 .truck-marker.selected svg { fill: var(--ink); }
 
 .sheet {
@@ -71,8 +71,8 @@ h2:focus { outline: none; }
 }
 .sheet > * + * { margin-top: 12px; }
 
-.types { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-.types button { flex: none; padding: 10px 16px; border-radius: 12px; background: var(--ground); font-weight: 600; }
+.types { display: flex; flex-wrap: wrap; gap: 8px; }
+.types button { flex: none; padding: 10px 13px; border-radius: 12px; background: var(--ground); font-weight: 600; }
 .types [aria-checked="true"], .types [aria-current] { background: var(--ink); color: #fff; }
 
 .trucks { list-style: none; padding: 0; margin-bottom: 0; }

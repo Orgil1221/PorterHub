@@ -1,0 +1,74 @@
+import { useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, Text } from 'react-native';
+import { explain, supabase } from '../lib/supabase';
+import { Button, Field, Notice, styles } from '../ui';
+
+export function SignInScreen() {
+  const [phone, setPhone] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const run = async (request: () => PromiseLike<{ error: { message: string; code?: string } | null }>, onDone?: () => void) => {
+    setBusy(true);
+    setError('');
+    const result = await request();
+    setBusy(false);
+    if (result.error) setError(explain(result.error));
+    else onDone?.();
+  };
+
+  const number = `+976${phone}`;
+  const sendCode = () => run(() => supabase.auth.signInWithOtp({ phone: number }), () => setSent(true));
+  const verify = () => run(() => supabase.auth.verifyOtp({ phone: number, token: code, type: 'sms' }));
+
+  return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>TeeverHub Жолооч</Text>
+        {sent ? (
+          <>
+            <Text style={styles.text}>{phone} дугаарт ирсэн 6 оронтой кодыг оруулна уу.</Text>
+            <Field
+              label="Код"
+              value={code}
+              onChangeText={(v) => setCode(v.replace(/\D/g, ''))}
+              keyboardType="number-pad"
+              autoComplete="sms-otp"
+              maxLength={6}
+              autoFocus
+            />
+            {error !== '' && <Notice>{error}</Notice>}
+            <Button title="Нэвтрэх" onPress={verify} busy={busy} disabled={code.length !== 6} />
+            <Button
+              title="Дугаар солих эсвэл дахин код авах"
+              kind="secondary"
+              disabled={busy}
+              onPress={() => {
+                setSent(false);
+                setCode('');
+                setError('');
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={styles.text}>Утасны дугаараа оруулбал нэвтрэх код SMS-ээр ирнэ.</Text>
+            <Field
+              label="Утасны дугаар"
+              value={phone}
+              onChangeText={(v) => setPhone(v.replace(/\D/g, ''))}
+              keyboardType="phone-pad"
+              autoComplete="tel-national"
+              placeholder="8 оронтой дугаар"
+              maxLength={8}
+            />
+            {error !== '' && <Notice>{error}</Notice>}
+            <Button title="Код авах" onPress={sendCode} busy={busy} disabled={phone.length !== 8} />
+          </>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

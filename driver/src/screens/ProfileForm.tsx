@@ -1,0 +1,135 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
+import { useState } from 'react';
+import { Image, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
+import { CONSENT_POINTS, CONSENT_VERSION } from '../lib/consent';
+import { explain, supabase } from '../lib/supabase';
+import type { Driver, VehicleType } from '../lib/types';
+import { Button, Choice, colors, Field, Notice, styles } from '../ui';
+
+const BUCKET = 'truck-photos';
+
+async function uploadPhoto(userId: string, uri: string): Promise<string> {
+  const image = await ImageManipulator.manipulate(uri).resize({ width: 1024 }).renderAsync();
+  const small = await image.saveAsync({ compress: 0.75, format: SaveFormat.JPEG });
+  const bytes = await (await fetch(small.uri)).arrayBuffer();
+  const path = `${userId}/${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/jpeg' });
+  if (error) throw error;
+  return path;
+}
+
+type Props = {
+  userId: string;
+  driver: Driver | null;
+  types: VehicleType[];
+  onCancel?: () => void;
+  onSaved: () => Promise<void>;
+};
+
+export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props) {
+  const [name, setName] = useState(driver?.name ?? '');
+  const [type, setType] = useState<string | null>(driver?.vehicle_type ?? null);
+  const [model, setModel] = useState(driver?.vehicle_model ?? '');
+  const [plate, setPlate] = useState(driver?.plate ?? '');
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const savedPhoto = driver?.photo_path
+    ? supabase.storage.from(BUCKET).getPublicUrl(driver.photo_path).data.publicUrl
+    : null;
+  const shown = photo ?? savedPhoto;
+
+  const pick = async (source: 'camera' | 'library') => {
+    setError('');
+    if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+      return setError('Камер ашиглах зөвшөөрөл өгөөгүй байна. Зургийн сангаас сонгож болно.');
+    }
+    const open = source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+    const result = await open({ mediaTypes: ['images'] });
+    if (!result.canceled) setPhoto(result.assets[0].uri);
+  };
+
+  const missing =
+    name.trim().length < 2 ? 'Нэрээ оруулна уу.'
+    : !type ? 'Машины төрлөө сонгоно уу.'
+    : plate.replace(/\s/g, '').length < 4 ? 'Улсын дугаараа оруулна уу.'
+    : !shown ? 'Машиныхаа зургийг оруулна уу.'
+    : !agreed ? 'Байршил дамжуулах зөвшөөрлийг тэмдэглэнэ үү.'
+    : '';
+
+  const save = async () => {
+    if (missing) return setError(missing);
+    setBusy(true);
+    setError('');
+    try {
+      const { error } = await supabase.rpc('save_profile', {
+        p_name: name,
+        p_vehicle_type: type,
+        p_vehicle_model: model,
+        p_plate: plate,
+        p_photo_path: photo ? await uploadPhoto(userId, photo) : null,
+        p_consent_version: CONSENT_VERSION,
+      });
+      if (error) throw error;
+      await onSaved();
+    } catch (e) {
+      setError(explain(e as Error));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>{driver ? 'Мэдээллээ засах' : 'Жолоочийн бүртгэл'}</Text>
+        {driver && <Text style={styles.muted}>Хадгалсны дараа мэдээллийг дахин шалгаж зөвшөөрнө.</Text>}
+        <Field label="Нэр" value={name} onChangeText={setName} maxLength={60} autoComplete="name" />
+        <View style={{ gap: 6 }}>
+          <Text style={styles.label}>Машины төрөл</Text>
+          <Choice options={types.map((t) => ({ value: t.code, label: t.name }))} value={type} onChange={setType} />
+        </View>
+        <Field label="Загвар, даац (заавал биш)" value={model} onChangeText={setModel} maxLength={60} placeholder="Hyundai Porter 2, 1 тонн" />
+        <Field label="Улсын дугаар" value={plate} onChangeText={setPlate} maxLength={12} autoCapitalize="characters" placeholder="1234 УБА" />
+
+        <View style={{ gap: 8 }}>
+          <Text style={styles.label}>Машины зураг</Text>
+          {shown && <Image source={{ uri: shown }} accessibilityLabel="Машины зураг" style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 14 }} />}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}><Button title="Зураг авах" kind="secondary" onPress={() => pick('camera')} /></View>
+            <View style={{ flex: 1 }}><Button title="Сангаас сонгох" kind="secondary" onPress={() => pick('library')} /></View>
+          </View>
+        </View>
+
+        <View style={{ gap: 8, backgroundColor: colors.ground, borderRadius: 14, padding: 14 }}>
+          <Text style={styles.subtitle}>Байршлын зөвшөөрөл</Text>
+          {CONSENT_POINTS.map((point) => (
+            <Text key={point} style={styles.muted}>{point}</Text>
+          ))}
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: agreed }}
+            onPress={() => setAgreed(!agreed)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }}
+          >
+            <View
+              style={{
+                width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: colors.blue,
+                backgroundColor: agreed ? colors.blue : colors.white, alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              {agreed && <Text style={{ color: colors.white, fontWeight: '700' }}>✓</Text>}
+            </View>
+            <Text style={[styles.text, { flex: 1 }]}>Уншсан, зөвшөөрч байна</Text>
+          </Pressable>
+        </View>
+
+        {error !== '' && <Notice>{error}</Notice>}
+        <Button title={driver ? 'Хадгалах' : 'Бүртгүүлэх'} onPress={save} busy={busy} />
+        {onCancel && <Button title="Болих" kind="secondary" onPress={onCancel} disabled={busy} />}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

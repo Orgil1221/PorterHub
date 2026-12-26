@@ -1,0 +1,46 @@
+# Builds the driver app as an APK that can be installed directly on an Android phone.
+# Set the three values under Settings > Secrets and variables > Actions > Variables first.
+name: Driver APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ["driver/**", ".github/workflows/driver-apk.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: driver-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: driver
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+      EXPO_PUBLIC_WEB_URL: ${{ vars.WEB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: driver/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx expo prebuild --platform android --no-install
+      # Signed with the template's shared debug key: fine for testing by hand, not accepted by Google Play.
+      - run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+        working-directory: driver/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teeverhub-driver
+          path: driver/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
