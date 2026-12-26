@@ -225,6 +225,7 @@ function TruckDetail({
   const [contact, setContact] = useState<Contact | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
@@ -249,6 +250,7 @@ function TruckDetail({
   };
 
   const here = `https://maps.google.com/?q=${pickup.lat.toFixed(6)},${pickup.lng.toFixed(6)}`;
+  const sms = [`Ачаа авах газар: ${here}`, note.trim()].filter(Boolean).join("\n");
 
   return (
     <div className="detail">
@@ -274,7 +276,11 @@ function TruckDetail({
           <p className="plate">
             Улсын дугаар <b>{contact.plate}</b>
           </p>
-          <a className="secondary" href={`sms:${contact.phone}?body=${encodeURIComponent(`Ачаа авах газар: ${here}`)}`}>
+          <label>
+            Хаягийн тайлбар (заавал биш)
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} placeholder="12-р байр, 3-р орц, 5 давхар" />
+          </label>
+          <a className="secondary" href={`sms:${contact.phone}?body=${encodeURIComponent(sms)}`}>
             Ачааны байршлыг SMS-ээр илгээх
           </a>
           <Report driver={truck.id} />

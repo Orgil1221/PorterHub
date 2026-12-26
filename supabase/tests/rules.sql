@@ -122,6 +122,18 @@ do $$ begin assert (select free_minutes from public.my_stats(2)) = 30, 'free tim
 select public.update_location(47.93, 106.99);
 do $$ begin assert (select free_minutes from public.my_stats(2)) = 30, 'the gap is not counted after waking up'; end $$;
 
+-- Drivers report chat messages; the admin sees how many did.
+select public.report_message((select id from public.messages limit 1));
+select public.report_message((select id from public.messages limit 1));
+select pg_temp.fails_with($$select * from public.reported_messages()$$, 'permission denied');
+select pg_temp.fails_with($$select * from public.admin_summary()$$, 'permission denied');
+set local role service_role;
+do $$ begin
+  assert (select reports = 1 and body = 'Sain uu' from public.reported_messages()), 'one report per driver';
+  assert (select agreed_today = 1 and busy_now = 1 from public.admin_summary()), 'summary counts';
+end $$;
+set local role authenticated;
+
 -- Editing the profile needs a new approval and drops the position.
 select public.save_profile('Dorj', 'bongo', 'Kia', '5678УБА', null, 'v1');
 do $$ begin assert (select (approval, status) = ('pending', 'off') from public.drivers), 'edits are reviewed'; end $$;

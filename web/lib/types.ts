@@ -36,3 +36,28 @@ export type AdminReport = {
   created_at: string;
   driver: { id: string; name: string; phone: string; plate: string; approval: Approval };
 };
+
+export type AdminMessage = {
+  id: number;
+  body: string;
+  created_at: string;
+  reports: number;
+  driver_id: string;
+  name: string;
+  phone: string;
+  plate: string;
+  approval: Approval;
+};
+
+export type AdminType = VehicleType & { active: boolean };
+
+export type AdminSummary = {
+  pending: number;
+  approved: number;
+  free_now: number;
+  busy_now: number;
+  calls_today: number;
+  agreed_today: number;
+  calls_week: number;
+  agreed_week: number;
+};

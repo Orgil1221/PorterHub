@@ -113,6 +113,11 @@ form > * + * { margin-top: 14px; }
 .page ol { padding-left: 22px; }
 .page li + li { margin-top: 8px; }
 .admin-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.totals { display: grid; gap: 1px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--line); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.totals div { padding: 14px 16px; background: var(--paper); }
+.totals dt { color: var(--muted); font-size: 14px; }
+.totals dd { margin: 0; font-size: 26px; font-weight: 700; }
+.totals dd.hint { font-size: 14px; font-weight: 400; }
 .cards { list-style: none; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .cards li { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; gap: 6px; }
 .cards h2 { margin: 0; }

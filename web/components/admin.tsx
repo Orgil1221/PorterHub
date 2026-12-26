@@ -2,14 +2,18 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState } from "react";
-import type { AdminDriver, AdminReport, Approval } from "@/lib/types";
+import type { AdminDriver, AdminMessage, AdminReport, AdminSummary, AdminType, Approval } from "@/lib/types";
 
-const TABS: { key: Approval | "reports"; label: string }[] = [
+type Tab = Approval | "reports" | "messages" | "types";
+
+const TABS: { key: Tab; label: string }[] = [
   { key: "pending", label: "Шалгах" },
   { key: "approved", label: "Зөвшөөрсөн" },
   { key: "rejected", label: "Татгалзсан" },
   { key: "blocked", label: "Хаасан" },
   { key: "reports", label: "Гомдол" },
+  { key: "messages", label: "Чатын гомдол" },
+  { key: "types", label: "Машины төрөл" },
 ];
 
 const STATUS = { off: "Амарсан", free: "Сул", busy: "Ачаатай" };
@@ -76,15 +80,22 @@ function SignIn() {
 }
 
 function Dashboard() {
-  const [tab, setTab] = useState<Approval | "reports">("pending");
+  const [tab, setTab] = useState<Tab>("pending");
   const [drivers, setDrivers] = useState<AdminDriver[] | null>(null);
   const [reports, setReports] = useState<AdminReport[] | null>(null);
+  const [messages, setMessages] = useState<AdminMessage[] | null>(null);
+  const [types, setTypes] = useState<AdminType[] | null>(null);
+  const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
+      const [totals, allTypes] = await Promise.all([api<AdminSummary>("summary"), api<AdminType[]>("types")]);
+      setSummary(totals);
+      setTypes(allTypes);
       if (tab === "reports") setReports(await api<AdminReport[]>("reports"));
-      else setDrivers(await api<AdminDriver[]>(`drivers?approval=${tab}`));
+      else if (tab === "messages") setMessages(await api<AdminMessage[]>("messages"));
+      else if (tab !== "types") setDrivers(await api<AdminDriver[]>(`drivers?approval=${tab}`));
       setError("");
     } catch (e) {
       setError(
@@ -96,6 +107,7 @@ function Dashboard() {
   useEffect(() => {
     setDrivers(null);
     setReports(null);
+    setMessages(null);
     load();
   }, [load]);
 
@@ -109,7 +121,8 @@ function Dashboard() {
   };
   const setApproval = (driver: string, approval: Approval) => act("drivers", { driver, approval });
 
-  const list = tab === "reports" ? reports : drivers;
+  const list = { reports, messages, types }[tab as string] ?? drivers;
+  const typeName = (code: string) => types?.find((t) => t.code === code)?.name ?? code;
   return (
     <main className="page wide">
       <header className="admin-head">
@@ -118,6 +131,15 @@ function Dashboard() {
           Гарах
         </button>
       </header>
+      {summary && (
+        <dl className="totals">
+          <Total label="Одоо сул" value={summary.free_now} />
+          <Total label="Одоо ачаатай" value={summary.busy_now} />
+          <Total label="Өнөөдрийн дуудлага" value={summary.calls_today} note={`${summary.agreed_today} тохирсон`} />
+          <Total label="7 хоногийн дуудлага" value={summary.calls_week} note={`${summary.agreed_week} тохирсон`} />
+          <Total label="Зөвшөөрсөн жолооч" value={summary.approved} note={`${summary.pending} шалгах`} />
+        </dl>
+      )}
       <nav className="types" aria-label="Ангилал">
         {TABS.map((t) => (
           <button key={t.key} aria-current={tab === t.key ? "page" : undefined} onClick={() => setTab(t.key)}>
@@ -139,7 +161,7 @@ function Dashboard() {
               <a href={`tel:${d.phone}`}>{d.phone}</a>
             </p>
             <p>
-              {[d.vehicle_type, d.vehicle_model].filter(Boolean).join(", ")}, <b>{d.plate}</b>
+              {[typeName(d.vehicle_type), d.vehicle_model].filter(Boolean).join(", ")}, <b>{d.plate}</b>
             </p>
             <p>
               Бүртгүүлсэн {date(d.created_at)}
@@ -184,7 +206,75 @@ function Dashboard() {
             </div>
           </li>
         ))}
+        {messages?.map((m) => (
+          <li key={m.id}>
+            <h2>{m.name}</h2>
+            <p>
+              <a href={`tel:${m.phone}`}>{m.phone}</a>, <b>{m.plate}</b>
+            </p>
+            <blockquote>{m.body}</blockquote>
+            <p>
+              {date(m.created_at)}, {m.reports} хүн мэдээлсэн
+            </p>
+            <div className="actions">
+              <button className="secondary" onClick={() => act("messages", { message: m.id, remove: false })}>
+                Үлдээх
+              </button>
+              <button className="danger" onClick={() => act("messages", { message: m.id, remove: true })}>
+                Устгах
+              </button>
+            </div>
+            {m.approval !== "blocked" && (
+              <button className="link" onClick={() => setApproval(m.driver_id, "blocked")}>
+                Жолоочийг хаах
+              </button>
+            )}
+          </li>
+        ))}
+        {tab === "types" && types?.map((t) => <TypeCard key={t.code} type={t} save={(body) => act("types", body)} />)}
+        {tab === "types" && types && <TypeCard key={`new-${types.length}`} save={(body) => act("types", body)} />}
       </ul>
     </main>
+  );
+}
+
+function Total({ label, value, note }: { label: string; value: number; note?: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+      {note && <dd className="hint">{note}</dd>}
+    </div>
+  );
+}
+
+/** Edits one truck type, or adds a new one when no type is given. */
+function TypeCard({ type, save }: { type?: AdminType; save: (body: unknown) => Promise<void> }) {
+  return (
+    <li>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save({ code: type?.code, name: new FormData(e.currentTarget).get("name"), active: type?.active ?? true });
+        }}
+      >
+        <label>
+          {type ? (type.active ? "Харагдаж байгаа төрөл" : "Нуусан төрөл") : "Шинэ төрөл"}
+          <input name="name" defaultValue={type?.name} required maxLength={40} />
+        </label>
+        <div className="actions">
+          <button className={type ? "secondary" : "primary"}>{type ? "Нэр хадгалах" : "Нэмэх"}</button>
+          {type && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => save({ code: type.code, name: type.name, active: !type.active })}
+            >
+              {type.active ? "Нуух" : "Харуулах"}
+            </button>
+          )}
+        </div>
+      </form>
+    </li>
   );
 }
