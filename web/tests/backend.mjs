@@ -35,7 +35,25 @@ const url = photos(bat).getPublicUrl(`${bat.id}/1.jpg`).data.publicUrl;
 assert.equal((await fetch(url)).status, 200);
 await photos(dorj).remove([`${bat.id}/1.jpg`]);
 assert.equal((await photos(bat).list(bat.id)).data.length, 1, "another driver cannot delete the photo");
-assert.equal((await photos(bat).remove([`${bat.id}/1.jpg`])).data.length, 1);
+
+// The photo under review stays as the admin saw it; other uploads can go, and there is a limit on them.
+const put = (d, n) => photos(d).upload(`${d.id}/${n}.jpg`, jpeg, { contentType: "image/jpeg" });
+const saved = await bat.client.rpc("save_profile", {
+  p_name: "Бат", p_vehicle_type: "porter", p_vehicle_model: "", p_plate: "1234УБА", p_photo_path: `${bat.id}/1.jpg`, p_consent_version: "test",
+});
+assert.ifError(saved.error);
+assert.ifError((await admin.rpc("set_approval", { p_driver: bat.id, p_approval: "approved" })).error);
+for (const n of [2, 3, 4, 5]) assert.ifError((await put(bat, n)).error);
+assert.ok((await put(bat, 6)).error, "at most five files");
+await photos(bat).remove([1, 2, 3, 4, 5].map((n) => `${bat.id}/${n}.jpg`));
+assert.deepEqual((await photos(bat).list(bat.id)).data.map((f) => f.name), ["1.jpg"], "only the profile photo stays");
+
+// An account without a verified phone cannot use the photo storage.
+const login = { email: "someone@example.com", password: "password-123" };
+const { data: someone } = await admin.auth.admin.createUser({ ...login, email_confirm: true });
+const stranger = { client: createClient(API_URL, ANON_KEY, options), id: someone.user.id };
+assert.ifError((await stranger.client.auth.signInWithPassword(login)).error);
+assert.ok((await put(stranger, 1)).error, "a phone number is required");
 
 function listen(d) {
   const received = [];
@@ -58,6 +76,9 @@ assert.equal(overheard.length, 0, "an unapproved driver hears nothing");
 
 assert.ifError((await bat.client.rpc("delete_account")).error);
 assert.equal((await admin.auth.admin.getUserById(bat.id)).data.user, null);
+// The app removes the photos right after the account, with the session it still holds.
+await photos(bat).remove([`${bat.id}/1.jpg`]);
+assert.equal((await admin.storage.from("truck-photos").list(bat.id)).data.length, 0, "photos are gone too");
 
 console.log("Sign-in, photos, live chat and account deletion work.");
 process.exit(0);

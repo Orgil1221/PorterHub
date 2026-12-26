@@ -149,6 +149,18 @@ do $$ begin
 end $$;
 set local role authenticated;
 
+-- Customer codes are forgotten after 30 days; the calls themselves still count.
+reset role;
+insert into public.calls (driver_id, caller_hash, ip_hash, created_at) values
+  ('00000000-0000-0000-0000-00000000000b', 'old-caller', 'old-ip', now() - interval '31 days'),
+  ('00000000-0000-0000-0000-00000000000b', 'new-caller', 'new-ip', now() - interval '29 days');
+select public.forget_callers();
+do $$ begin
+  assert not exists (select 1 from public.calls where caller_hash = 'old-caller' or ip_hash = 'old-ip'), 'old codes are gone';
+  assert exists (select 1 from public.calls where caller_hash = 'new-caller' and ip_hash = 'new-ip'), 'recent codes stay';
+end $$;
+set local role authenticated;
+
 -- Editing the profile needs a new approval and drops the position.
 select public.save_profile('Dorj', 'bongo', 'Kia', '5678УБА', null, 'v1');
 do $$ begin assert (select (approval, status) = ('pending', 'off') from public.drivers), 'edits are reviewed'; end $$;

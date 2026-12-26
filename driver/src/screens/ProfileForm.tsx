@@ -3,11 +3,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { Image, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
 import { CONSENT_POINTS, CONSENT_VERSION } from '../lib/consent';
+import { BUCKET, removePhotos } from '../lib/photos';
 import { explain, supabase } from '../lib/supabase';
 import type { Driver, VehicleType } from '../lib/types';
 import { Button, Choice, colors, Field, Notice, styles } from '../ui';
-
-const BUCKET = 'truck-photos';
 
 async function uploadPhoto(userId: string, uri: string): Promise<string> {
   const image = await ImageManipulator.manipulate(uri).resize({ width: 1024 }).renderAsync();
@@ -65,6 +64,7 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
     setBusy(true);
     setError('');
     try {
+      if (photo) await removePhotos(userId); // Leftovers from earlier changes; the current photo stays.
       const { error } = await supabase.rpc('save_profile', {
         p_name: name,
         p_vehicle_type: type,

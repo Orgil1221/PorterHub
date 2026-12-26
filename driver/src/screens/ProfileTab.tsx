@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
+import { removePhotos } from '../lib/photos';
 import { scheduleBusyReminder, stopTracking } from '../lib/tracking';
 import type { Driver, VehicleType } from '../lib/types';
 import { Button, Choice, colors, Notice, styles } from '../ui';
@@ -60,11 +61,9 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
   const deleteAccount = async () => {
     setBusy(true);
     try {
-      const photos = supabase.storage.from('truck-photos');
-      const { data } = await photos.list(driver.id);
-      if (data?.length) await photos.remove(data.map((f) => `${driver.id}/${f.name}`));
       const { error } = await supabase.rpc('delete_account');
       if (error) throw error;
+      await removePhotos(driver.id); // The profile photo can be removed only once the profile is gone.
       await stopTracking();
       await scheduleBusyReminder(false);
       await supabase.auth.signOut({ scope: 'local' });
