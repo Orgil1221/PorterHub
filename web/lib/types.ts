@@ -1,4 +1,5 @@
-export type VehicleType = { code: string; name: string };
+/** Hidden types are no longer offered, but trucks registered with one still show its name. */
+export type VehicleType = { code: string; name: string; active: boolean };
 
 export type Truck = {
   id: string;
@@ -48,8 +49,6 @@ export type AdminMessage = {
   plate: string;
   approval: Approval;
 };
-
-export type AdminType = VehicleType & { active: boolean };
 
 export type AdminSummary = {
   pending: number;

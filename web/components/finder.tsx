@@ -113,7 +113,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
         ) : (
           <>
             <div className="types" role="radiogroup" aria-label="Машины төрөл">
-              {[{ code: "", name: "Бүгд" }, ...types].map((t) => (
+              {[{ code: "", name: "Бүгд" }, ...types.filter((t) => t.active)].map((t) => (
                 <button key={t.code} role="radio" aria-checked={type === t.code} onClick={() => setType(t.code)}>
                   {t.name}
                 </button>

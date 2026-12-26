@@ -2,7 +2,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState } from "react";
-import type { AdminDriver, AdminMessage, AdminReport, AdminSummary, AdminType, Approval } from "@/lib/types";
+import type { AdminDriver, AdminMessage, AdminReport, AdminSummary, Approval, VehicleType } from "@/lib/types";
 
 type Tab = Approval | "reports" | "messages" | "types";
 
@@ -84,13 +84,13 @@ function Dashboard() {
   const [drivers, setDrivers] = useState<AdminDriver[] | null>(null);
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [messages, setMessages] = useState<AdminMessage[] | null>(null);
-  const [types, setTypes] = useState<AdminType[] | null>(null);
+  const [types, setTypes] = useState<VehicleType[] | null>(null);
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [totals, allTypes] = await Promise.all([api<AdminSummary>("summary"), api<AdminType[]>("types")]);
+      const [totals, allTypes] = await Promise.all([api<AdminSummary>("summary"), api<VehicleType[]>("types")]);
       setSummary(totals);
       setTypes(allTypes);
       if (tab === "reports") setReports(await api<AdminReport[]>("reports"));
@@ -249,7 +249,7 @@ function Total({ label, value, note }: { label: string; value: number; note?: st
 }
 
 /** Edits one truck type, or adds a new one when no type is given. */
-function TypeCard({ type, save }: { type?: AdminType; save: (body: unknown) => Promise<void> }) {
+function TypeCard({ type, save }: { type?: VehicleType; save: (body: unknown) => Promise<void> }) {
   return (
     <li>
       <form
