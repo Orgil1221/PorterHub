@@ -1,7 +1,7 @@
 "use client";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/lib/browser";
 import type { AdminDriver, AdminMessage, AdminReport, AdminSummary, Approval, VehicleType } from "@/lib/types";
 
 type Tab = Approval | "reports" | "messages" | "types";
@@ -19,12 +19,6 @@ const TABS: { key: Tab; label: string }[] = [
 const STATUS = { off: "Амарсан", free: "Сул", busy: "Ачаатай" };
 const date = (iso: string) => new Date(iso).toLocaleString("sv-SE", { timeZone: "Asia/Ulaanbaatar" }).slice(0, 16);
 
-let auth: SupabaseClient | undefined;
-function supabase() {
-  auth ??= createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!);
-  return auth;
-}
-
 class ApiError extends Error {}
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
@@ -34,6 +28,8 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
     headers: { authorization: `Bearer ${data.session?.access_token ?? ""}`, "content-type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
+  // The session is no longer valid on the server: show the sign-in form instead of an error.
+  if (res.status === 401) await supabase().auth.signOut({ scope: "local" });
   if (!res.ok) throw new ApiError(res.status === 403 ? "forbidden" : "failed");
   return res.json();
 }
@@ -141,7 +137,7 @@ function Dashboard() {
           <Total label="Зөвшөөрсөн жолооч" value={summary.approved} note={`${summary.pending} шалгах`} />
         </dl>
       )}
-      <nav className="types" aria-label="Ангилал">
+      <nav className="types tabs" aria-label="Ангилал">
         {TABS.map((t) => (
           <button key={t.key} aria-current={tab === t.key ? "page" : undefined} onClick={() => setTab(t.key)}>
             {t.label}
