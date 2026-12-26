@@ -1,0 +1,34 @@
+export type VehicleType = { code: string; name: string };
+
+export type Truck = {
+  id: string;
+  name: string;
+  vehicle_type: string;
+  vehicle_model: string;
+  photo: string | null;
+  lat: number;
+  lng: number;
+  distance_m: number;
+};
+
+export type Approval = "pending" | "approved" | "rejected" | "blocked";
+
+export type AdminDriver = {
+  id: string;
+  name: string;
+  phone: string;
+  vehicle_type: string;
+  vehicle_model: string;
+  plate: string;
+  photo: string | null;
+  approval: Approval;
+  status: "off" | "free" | "busy";
+  created_at: string;
+};
+
+export type AdminReport = {
+  id: number;
+  reason: string;
+  created_at: string;
+  driver: { id: string; name: string; phone: string; plate: string; approval: Approval };
+};

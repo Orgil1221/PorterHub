@@ -1,0 +1,123 @@
+-- Run against a database with the migrations applied:  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rules.sql
+-- Everything is rolled back at the end.
+begin;
+
+create function pg_temp.act_as(p uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
+$$;
+create function pg_temp.fails_with(p_sql text, p_error text) returns void language plpgsql as $$
+begin
+  begin execute p_sql;
+  exception when others then
+    if sqlerrm like '%' || p_error || '%' then return; end if;
+    raise exception 'expected "%" from: % but got: %', p_error, p_sql, sqlerrm;
+  end;
+  raise exception 'expected "%" but it succeeded: %', p_error, p_sql;
+end; $$;
+
+-- Two verified drivers (A near the centre, B further out) and one unverified user.
+insert into auth.users (id, aud, role, phone, phone_confirmed_at) values
+  ('00000000-0000-0000-0000-00000000000a', 'authenticated', 'authenticated', '97688000001', now()),
+  ('00000000-0000-0000-0000-00000000000b', 'authenticated', 'authenticated', '97688000002', now()),
+  ('00000000-0000-0000-0000-00000000000c', 'authenticated', 'authenticated', '97688000003', null);
+
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
+select pg_temp.fails_with($$select public.save_profile('Test', 'porter', '', '1234УБА', null, 'v1')$$, 'phone_not_verified');
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select pg_temp.fails_with($$select public.save_profile('Bat', 'porter', '', '1234УБА', null, '')$$, 'consent_required');
+select pg_temp.fails_with($$select public.save_profile('Bat', 'porter', '', '1234УБА', 'someone-else/x.jpg', 'v1')$$, 'bad_photo_path');
+select public.save_profile('Bat', 'porter', 'Hyundai', '1234 уба', null, 'v1');
+select pg_temp.fails_with($$select public.set_status('free')$$, 'not_approved');
+select pg_temp.fails_with($$update public.drivers set approval = 'approved'$$, 'permission denied');
+select pg_temp.fails_with($$select public.set_approval('00000000-0000-0000-0000-00000000000a', 'approved')$$, 'permission denied');
+select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-00000000000b', 'x', 'ip')$$, 'permission denied');
+select pg_temp.fails_with($$insert into public.messages (driver_id, body) values ('00000000-0000-0000-0000-00000000000a', 'hi')$$, 'row-level security');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select public.save_profile('Dorj', 'bongo', '', '5678УБА', null, 'v1');
+do $$ begin assert (select count(*) from public.drivers) = 1, 'a driver sees only their own row'; end $$;
+
+set local role anon;
+select pg_temp.fails_with($$select * from public.drivers$$, 'permission denied');
+select pg_temp.fails_with($$select * from public.nearby_trucks(47.9, 106.9)$$, 'permission denied');
+
+set local role service_role;
+select public.set_approval('00000000-0000-0000-0000-00000000000a', 'approved');
+select public.set_approval('00000000-0000-0000-0000-00000000000b', 'approved');
+
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.set_status('free'); select public.update_location(47.9185, 106.9176);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select public.set_status('free'); select public.update_location(47.9300, 106.9900);
+do $$ begin assert (select count(*) from public.fleet()) = 2, 'drivers see each other'; end $$;
+insert into public.messages (driver_id, body) values ('00000000-0000-0000-0000-00000000000b', ' Sain uu ');
+do $$ begin
+  assert (select author_name || ':' || body from public.messages where driver_id = auth.uid()) = 'Dorj:Sain uu', 'author name is filled in';
+end $$;
+select pg_temp.fails_with($$insert into public.messages (driver_id, body) values ('00000000-0000-0000-0000-00000000000a', 'fake')$$, 'row-level security');
+
+set local role service_role;
+do $$ begin
+  assert (select array_agg(name) from public.nearby_trucks(47.9185, 106.9176) where name in ('Bat','Dorj')) = array['Bat', 'Dorj'], 'nearest first';
+  assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176, 'bongo') where name = 'Bat'), 'filter by type';
+end $$;
+select pg_temp.fails_with($$select public.report_driver('00000000-0000-0000-0000-00000000000a', 'caller', 'bad')$$, 'call_first');
+do $$ begin
+  assert (select phone || plate from public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'caller', 'ip')) = '+976880000011234УБА', 'phone is revealed';
+  perform public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'caller', 'ip');
+  assert (select count(*) from public.calls where caller_hash = 'caller') = 1, 'a repeat tap is one call';
+end $$;
+select public.report_driver('00000000-0000-0000-0000-00000000000a', 'caller', 'Ирээгүй');
+insert into public.calls (driver_id, caller_hash, ip_hash) select '00000000-0000-0000-0000-00000000000b', 'scraper', 'ip2' from generate_series(1, 20);
+select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'scraper', 'ip')$$, 'rate_limited');
+insert into public.calls (driver_id, caller_hash, ip_hash) select '00000000-0000-0000-0000-00000000000b', 'c' || i, 'ip3' from generate_series(1, 120) i;
+select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'fresh cookie', 'ip3')$$, 'rate_limited');
+
+-- Answering "agreed" makes the driver busy and hides the truck; nobody can answer for someone else.
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select set_config('test.call', (select id::text from public.calls limit 1), true);
+do $$ begin assert (select count(*) from public.calls where driver_id <> auth.uid()) = 0, 'own calls only'; end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select pg_temp.fails_with(format('select public.answer_call(%s, true)', current_setting('test.call')), 'call_not_found');
+select public.answer_call((select id from public.calls), true, 80000);
+do $$ begin
+  assert (select status from public.drivers) = 'busy', 'agreed means busy';
+  assert (select (calls, agreed) = (1, 1) from public.my_stats(1)), 'stats count the job';
+end $$;
+set local role service_role;
+do $$ begin assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'busy trucks are hidden'; end $$;
+select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'other', 'ip')$$, 'not_available');
+
+-- A silent app disappears from the map, and its free time stops 10 minutes after the last signal.
+update public.driver_locations set updated_at = now() - interval '40 minutes' where driver_id = '00000000-0000-0000-0000-00000000000b';
+update public.free_periods set started_at = now() - interval '60 minutes' where driver_id = '00000000-0000-0000-0000-00000000000b';
+do $$ begin assert not exists (select 1 from public.nearby_trucks(47.93, 106.99) where name = 'Dorj'), 'stale trucks are hidden'; end $$;
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert (select free_minutes from public.my_stats(2)) = 30, 'free time is capped'; end $$;
+select public.update_location(47.93, 106.99);
+do $$ begin assert (select free_minutes from public.my_stats(2)) = 30, 'the gap is not counted after waking up'; end $$;
+
+-- Blocking takes the truck off the map for good.
+set local role service_role;
+select public.set_approval('00000000-0000-0000-0000-00000000000b', 'blocked');
+set local role authenticated;
+select pg_temp.fails_with($$select public.save_profile('Dorj', 'bongo', '', '5678УБА', null, 'v1')$$, 'blocked');
+select pg_temp.fails_with($$select public.set_status('free')$$, 'not_approved');
+select pg_temp.fails_with($$select public.delete_account()$$, 'blocked');
+do $$ begin assert (select count(*) from public.fleet()) = 0, 'a blocked driver sees nobody'; end $$;
+
+-- Deleting an account removes every trace of it.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.delete_account();
+reset role;
+do $$ begin
+  assert not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a'), 'user is gone';
+  assert not exists (select 1 from public.calls where driver_id = '00000000-0000-0000-0000-00000000000a'), 'calls are gone';
+end $$;
+
+rollback;
+\echo 'All rules hold.'
