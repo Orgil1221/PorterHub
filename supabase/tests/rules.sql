@@ -122,6 +122,12 @@ do $$ begin assert (select free_minutes from public.my_stats(2)) = 30, 'free tim
 select public.update_location(47.93, 106.99);
 do $$ begin assert (select free_minutes from public.my_stats(2)) = 30, 'the gap is not counted after waking up'; end $$;
 
+-- Editing the profile needs a new approval and drops the position.
+select public.save_profile('Dorj', 'bongo', 'Kia', '5678УБА', null, 'v1');
+do $$ begin assert (select (approval, status) = ('pending', 'off') from public.drivers), 'edits are reviewed'; end $$;
+reset role;
+do $$ begin assert not exists (select 1 from public.driver_locations where driver_id = '00000000-0000-0000-0000-00000000000b'), 'position is gone'; end $$;
+
 -- Blocking takes the truck off the map for good.
 set local role service_role;
 select public.set_approval('00000000-0000-0000-0000-00000000000b', 'blocked');

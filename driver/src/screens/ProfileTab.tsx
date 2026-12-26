@@ -5,7 +5,7 @@ import { stopTracking } from '../lib/tracking';
 import type { Driver, VehicleType } from '../lib/types';
 import { Button, Choice, colors, Notice, styles } from '../ui';
 
-type Stats = { calls: number; agreed: number; free_minutes: number };
+type Stats = { calls: number; agreed: number; free_minutes: number; rating: number | null; ratings: number };
 
 const PERIODS = [
   { value: '1', label: 'Өнөөдөр' },
@@ -94,6 +94,7 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
       <View style={{ borderRadius: 16, backgroundColor: colors.ground, padding: 16, gap: 12 }}>
         <Stat label="Дуудлага" value={stats ? String(stats.calls) : '…'} />
         <Stat label="Тохирсон ажил" value={stats ? String(stats.agreed) : '…'} />
+        <Stat label="Үнэлгээ" value={!stats ? '…' : stats.rating ? `★ ${Number(stats.rating).toFixed(1)} (${stats.ratings})` : 'Алга'} />
         <Stat label="Сул байсан цаг" value={stats ? hours(stats.free_minutes) : '…'} />
       </View>
 

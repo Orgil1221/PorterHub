@@ -1,14 +1,28 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
-import { PermissionsAndroid, Platform } from 'react-native';
 import { supabase } from './supabase';
 
 const TASK = 'share-location';
+const CHANNEL = 'calls';
+const LAST_REMINDER = 'last-reminded-call';
 
 async function send({ coords }: Location.LocationObject) {
-  const { error } = await supabase.rpc('update_location', { p_lat: coords.latitude, p_lng: coords.longitude });
+  const { data: call, error } = await supabase.rpc('update_location', { p_lat: coords.latitude, p_lng: coords.longitude });
   // Blocked or signed out elsewhere: stop following the driver. Other errors wait for the next position.
   if (error?.message === 'not_approved') await stopTracking();
+  else if (call) await remind(String(call));
+}
+
+/** Without this, a driver who agreed a job by phone easily forgets to stop showing as free. */
+async function remind(call: string) {
+  if ((await AsyncStorage.getItem(LAST_REMINDER)) === call) return;
+  await AsyncStorage.setItem(LAST_REMINDER, call);
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Ажилдаа тохирсон уу?', body: 'TeeverHub-аас хэрэглэгч залгасан. Хариултаа тэмдэглээрэй.' },
+    trigger: { channelId: CHANNEL },
+  });
 }
 
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
@@ -20,10 +34,12 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
 export async function startTracking(): Promise<boolean> {
   const { granted } = await Location.requestForegroundPermissionsAsync();
   if (!granted) return false;
-  if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-    // Only affects whether the "sharing location" notice is visible, so a refusal is fine.
-    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-  }
+  // Android asks about notifications only once a channel exists. Sharing works even if the driver refuses.
+  await Notifications.setNotificationChannelAsync(CHANNEL, {
+    name: 'Дуудлагын сануулга',
+    importance: Notifications.AndroidImportance.HIGH,
+  });
+  await Notifications.requestPermissionsAsync();
   if (await Location.hasStartedLocationUpdatesAsync(TASK)) return true;
   // A foreground service started from the open app keeps working with the screen off,
   // so the app does not need Android's separate background location permission.

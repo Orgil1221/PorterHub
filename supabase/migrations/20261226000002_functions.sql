@@ -38,7 +38,9 @@ begin
     raise exception 'blocked';
   end if;
 
+  -- Editing takes the driver off duty until the change is approved.
   perform public.close_free_period(v_id);
+  delete from public.driver_locations where driver_id = v_id;
   insert into public.drivers as d (id, name, phone, vehicle_type, vehicle_model, plate, photo_path, consent_version)
   values (v_id, btrim(p_name), '+' || ltrim(v_phone, '+'), p_vehicle_type, btrim(coalesce(p_vehicle_model, '')),
           upper(regexp_replace(p_plate, '\s', '', 'g')), p_photo_path, p_consent_version)
