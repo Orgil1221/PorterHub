@@ -22,7 +22,7 @@ console.log('the demo inside the app opens without a computer');
 
 shell('am', 'force-stop', APP);
 const env = { ...process.env, EXPO_PUBLIC_DEMO: '1', CI: '' };
-const server = spawn('npx', ['expo', 'start', '--dev-client', '--offline'], { cwd: DRIVER, env, stdio: ['ignore', 'inherit', 'inherit'] });
+const server = spawn('npx', ['expo', 'start', '--dev-client', '--offline'], { cwd: DRIVER, env, stdio: ['ignore', 'inherit', 'inherit'], detached: true });
 try {
   await sleep(15_000);
   const link = `exp+teeverhub-driver://expo-development-client/?url=${encodeURIComponent('http://10.0.2.2:8081')}`;
@@ -34,6 +34,6 @@ try {
   picture('live');
   console.log('a change on the computer appears by itself');
 } finally {
-  server.kill();
+  process.kill(-server.pid); // npx and the server it started; a survivor would keep the workflow step open
 }
 process.exit(0);
