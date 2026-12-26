@@ -51,6 +51,14 @@ SMS үйлчилгээгүйгээр туршихын тулд Supabase-ийн *
 2. **Actions > Driver APK > Run workflow** дарна.
 3. Дууссаны дараа доод талын **Artifacts** хэсгээс `teeverhub-driver` файлыг татаж, задалж, утсандаа суулгана.
 
+#### Дэлгэцийг утсан дээр шууд харж хөгжүүлэх
+
+1. Утсан дээрээ [TeeverHub-dev.apk](https://github.com/Orgil1221/PorterHub/releases/download/driver-dev/TeeverHub-dev.apk) татаж суулгана. **TeeverHub Dev** гэсэн тусдаа апп болж орно.
+2. Аппыг нээгээд **Load embedded bundle** дарвал зохиомол өгөгдөлтэй хувилбар компьютергүйгээр ажиллана.
+3. Өөрчлөлтийг шууд харахын тулд компьютер дээр `driver` хавтсанд `.env.local` файл үүсгэж `EXPO_PUBLIC_DEMO=1` гэж бичээд `npm install`, `npx expo start --dev-client` ажиллуулна. Утас, компьютер нэг Wi-Fi дээр байх ёстой. Гарч ирсэн QR кодыг утасныхаа камераар уншуулна.
+
+Шинэ APK нь зөвхөн суурь сан нэмсэн, хассан эсвэл `app.json` өөрчилсөн үед хэрэгтэй: **Actions > Driver dev app > Run workflow**.
+
 Энэ APK зөвхөн туршихад зориулагдсан. Google Play-д гаргахдаа өөрийн түлхүүрээр гарын үсэг зурсан хувилбар бүтээнэ, жишээ нь `npx eas-cli@latest build --platform android`.
 
 ## Түгээмэл өөрчлөлт

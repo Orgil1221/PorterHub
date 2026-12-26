@@ -1,0 +1,57 @@
+# Builds "TeeverHub Dev", tries it on an emulator, and puts it at a fixed address for phones to download:
+# https://github.com/Orgil1221/PorterHub/releases/download/driver-dev/TeeverHub-dev.apk
+# Run it again only after adding or removing a native package, or changing app.json. Screens load live from a computer.
+name: Driver dev app
+on: workflow_dispatch
+permissions:
+  contents: write
+concurrency: driver-dev-app
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq imagemagick
+      - run: npm ci
+        working-directory: driver
+      - name: Build, with the demo stored inside
+        working-directory: driver
+        env:
+          APP_VARIANT: development
+          EXPO_PUBLIC_DEMO: "1"
+        run: |
+          npx expo prebuild --platform android --no-install
+          mkdir -p android/app/src/main/assets
+          npx expo export:embed --platform android --dev false --entry-file index.ts \
+            --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res
+          cd android && ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash driver/tests/dev.sh
+      - name: Publish for download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp driver/android/app/build/outputs/apk/debug/app-debug.apk TeeverHub-dev.apk
+          ls -lh TeeverHub-dev.apk
+          gh release view driver-dev >/dev/null 2>&1 || gh release create driver-dev --prerelease --target "$GITHUB_SHA" \
+            --title "TeeverHub Dev" --notes "Жолоочийн аппын хөгжүүлэлтийн хувилбар. Зохиомол өгөгдөлтэй, зөвхөн туршихад зориулсан."
+          gh release upload driver-dev TeeverHub-dev.apk --clobber

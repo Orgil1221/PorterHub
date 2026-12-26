@@ -1,8 +1,9 @@
 import type { Session } from '@supabase/supabase-js';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { DEMO } from './lib/demo';
 import { configured, supabase } from './lib/supabase';
 import { stopTracking } from './lib/tracking';
 import type { Driver, VehicleType } from './lib/types';
@@ -16,7 +17,10 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <SafeAreaView style={styles.screen}>{configured ? <Root /> : <NotConfigured />}</SafeAreaView>
+      <SafeAreaView style={styles.screen}>
+        {DEMO && <Text style={[styles.muted, { textAlign: 'center', paddingVertical: 4 }]}>Туршилтын горим: бүх мэдээлэл зохиомол</Text>}
+        {configured ? <Root /> : <NotConfigured />}
+      </SafeAreaView>
     </SafeAreaProvider>
   );
 }

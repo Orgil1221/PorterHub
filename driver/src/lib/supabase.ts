@@ -1,14 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
+import { DEMO, demoFetch } from './demo';
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const url = DEMO ? 'https://demo.invalid' : process.env.EXPO_PUBLIC_SUPABASE_URL;
+const key = DEMO ? 'demo' : process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 export const configured = Boolean(url && key);
 
 export const supabase = createClient(url || 'http://not-configured.invalid', key || 'none', {
   auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+  global: DEMO ? { fetch: demoFetch } : {},
 });
 
 AppState.addEventListener('change', (state) => {
