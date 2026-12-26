@@ -13,3 +13,10 @@ enable_confirmations = true
 97699000001 = "123456"
 97699000002 = "123456"
 97699000003 = "123456"
+
+# Phone sign-in needs some SMS provider to be named; the test numbers never reach it.
+[auth.sms.twilio]
+enabled = true
+account_sid = "local"
+message_service_sid = "local"
+auth_token = "local"

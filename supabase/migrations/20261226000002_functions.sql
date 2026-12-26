@@ -70,7 +70,8 @@ begin
 end;
 $$;
 
-create function public.update_location(p_lat double precision, p_lng double precision) returns void
+-- Returns the id of a recent call the driver has not answered "did you agree?" about, for a reminder.
+create function public.update_location(p_lat double precision, p_lng double precision) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare
   v_id uuid := auth.uid();
@@ -82,7 +83,7 @@ begin
   end if;
   select status into v_status from public.drivers where id = v_id and approval = 'approved' for update;
   if not found then raise exception 'not_approved'; end if;
-  if v_status = 'off' then return; end if;
+  if v_status = 'off' then return null; end if;
 
   select updated_at into v_last from public.driver_locations where driver_id = v_id;
   if v_status = 'free' and v_last < now() - public.stale_after() then
@@ -93,6 +94,11 @@ begin
   insert into public.driver_locations (driver_id, position)
   values (v_id, extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography)
   on conflict (driver_id) do update set position = excluded.position, updated_at = now();
+
+  -- A few minutes' wait lets the phone conversation finish first.
+  return (select max(c.id) from public.calls c
+           where c.driver_id = v_id and c.answered_at is null
+             and c.created_at between now() - interval '3 hours' and now() - interval '3 minutes');
 end;
 $$;
 
@@ -122,7 +128,7 @@ end;
 $$;
 
 create function public.my_stats(p_days integer)
-returns table (calls bigint, agreed bigint, free_minutes bigint)
+returns table (calls bigint, agreed bigint, free_minutes bigint, rating numeric, ratings bigint)
 language sql stable security definer set search_path = '' as $$
   with since as (
     -- Whole days in Ulaanbaatar, today included.
@@ -137,7 +143,9 @@ language sql stable security definer set search_path = '' as $$
               - greatest(f.started_at, since.t)))) / 60, 0)::bigint
        from since, public.free_periods f
        left join public.driver_locations l on l.driver_id = f.driver_id
-      where f.driver_id = auth.uid() and coalesce(f.ended_at, now()) >= since.t);
+      where f.driver_id = auth.uid() and coalesce(f.ended_at, now()) >= since.t),
+    (select round(avg(c.rating), 1) from public.calls c where c.driver_id = auth.uid()),
+    (select count(c.rating) from public.calls c where c.driver_id = auth.uid());
 $$;
 
 -- Removes the driver and, by cascade, everything recorded about them.
@@ -158,15 +166,19 @@ $$;
 -- Free trucks, nearest first. Phone and plate are left out on purpose: see reveal_phone.
 create function public.nearby_trucks(p_lat double precision, p_lng double precision, p_type text default null)
 returns table (id uuid, name text, vehicle_type text, vehicle_model text, photo_path text,
-               lat double precision, lng double precision, distance_m integer)
+               lat double precision, lng double precision, distance_m integer, rating numeric, ratings bigint)
 language sql stable security definer set search_path = '' as $$
   with me as (
     select extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography as g
   )
   select d.id, d.name, d.vehicle_type, d.vehicle_model, d.photo_path,
          extensions.st_y(l.position::extensions.geometry), extensions.st_x(l.position::extensions.geometry),
-         extensions.st_distance(l.position, me.g)::integer
+         extensions.st_distance(l.position, me.g)::integer, r.average, r.total
     from me, public.drivers d join public.driver_locations l on l.driver_id = d.id
+    cross join lateral (
+      select round(avg(c.rating), 1) as average, count(c.rating) as total
+        from public.calls c where c.driver_id = d.id
+    ) r
    where d.approval = 'approved' and d.status = 'free'
      and l.updated_at > now() - public.stale_after()
      and (p_type is null or d.vehicle_type = p_type)
@@ -217,6 +229,27 @@ begin
 end;
 $$;
 
+-- The latest job this customer has not rated yet. Only jobs the driver confirmed can be rated.
+create function public.job_to_rate(p_caller_hash text)
+returns table (id bigint, name text, vehicle_type text)
+language sql stable security definer set search_path = '' as $$
+  select c.id, d.name, d.vehicle_type
+    from public.calls c join public.drivers d on d.id = c.driver_id
+   where c.caller_hash = p_caller_hash and c.agreed and c.rating is null
+     and c.answered_at between now() - interval '7 days' and now() - interval '1 hour'
+   order by c.answered_at desc limit 1;
+$$;
+
+create function public.rate_job(p_call bigint, p_caller_hash text, p_rating integer) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_rating is null or p_rating not between 1 and 5 then raise exception 'bad_rating'; end if;
+  update public.calls set rating = p_rating
+   where id = p_call and caller_hash = p_caller_hash and agreed and rating is null;
+  if not found then raise exception 'job_not_found'; end if;
+end;
+$$;
+
 -- Approve, reject or block. Leaving 'approved' also takes the truck off the map.
 create function public.set_approval(p_driver uuid, p_approval public.driver_approval) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -240,5 +273,6 @@ grant execute on function
   to authenticated;
 grant execute on function
   public.nearby_trucks(double precision, double precision, text), public.reveal_phone(uuid, text, text),
-  public.report_driver(uuid, text, text), public.set_approval(uuid, public.driver_approval)
+  public.report_driver(uuid, text, text), public.job_to_rate(text), public.rate_job(bigint, text, integer),
+  public.set_approval(uuid, public.driver_approval)
   to service_role;

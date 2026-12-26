@@ -75,6 +75,15 @@ select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-
 insert into public.calls (driver_id, caller_hash, ip_hash) select '00000000-0000-0000-0000-00000000000b', 'c' || i, 'ip3' from generate_series(1, 120) i;
 select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'fresh cookie', 'ip3')$$, 'rate_limited');
 
+-- An unanswered call is mentioned to its driver a few minutes later.
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+do $$ begin assert public.update_location(47.9185, 106.9176) is null, 'the call may still be going on'; end $$;
+reset role;
+update public.calls set created_at = now() - interval '5 minutes' where caller_hash = 'caller';
+set local role authenticated;
+do $$ begin assert public.update_location(47.9185, 106.9176) = (select id from public.calls), 'time to ask'; end $$;
+
 -- Answering "agreed" makes the driver busy and hides the truck; nobody can answer for someone else.
 set local role authenticated;
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
@@ -90,6 +99,18 @@ end $$;
 set local role service_role;
 do $$ begin assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'busy trucks are hidden'; end $$;
 select pg_temp.fails_with($$select public.reveal_phone('00000000-0000-0000-0000-00000000000a', 'other', 'ip')$$, 'not_available');
+
+-- The customer rates a confirmed job once, an hour later; the driver sees only the average.
+do $$ begin assert not exists (select 1 from public.job_to_rate('caller')), 'too early to rate'; end $$;
+update public.calls set answered_at = now() - interval '2 hours' where caller_hash = 'caller';
+select set_config('test.job', (select id::text from public.job_to_rate('caller')), true);
+select pg_temp.fails_with(format($$select public.rate_job(%s, 'someone else', 1)$$, current_setting('test.job')), 'job_not_found');
+select public.rate_job(current_setting('test.job')::bigint, 'caller', 4);
+select pg_temp.fails_with(format($$select public.rate_job(%s, 'caller', 5)$$, current_setting('test.job')), 'job_not_found');
+set local role authenticated;
+do $$ begin assert (select (rating, ratings) = (4.0, 1) from public.my_stats(1)), 'average rating'; end $$;
+select pg_temp.fails_with($$select rating from public.calls$$, 'permission denied');
+set local role service_role;
 
 -- A silent app disappears from the map, and its free time stops 10 minutes after the last signal.
 update public.driver_locations set updated_at = now() - interval '40 minutes' where driver_id = '00000000-0000-0000-0000-00000000000b';

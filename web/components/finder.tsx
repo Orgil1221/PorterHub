@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Truck, VehicleType } from "@/lib/types";
+import type { Job, Truck, VehicleType } from "@/lib/types";
 import type { Point } from "./map";
 
 const Map = dynamic(() => import("./map"), { ssr: false, loading: () => <div className="map" /> });
@@ -14,6 +14,8 @@ type Contact = { phone: string; plate: string };
 
 const distance = (m: number) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} м` : `${(m / 1000).toFixed(1)} км`);
 const showPhone = (phone: string) => phone.replace(/^\+976(\d{4})(\d{4})$/, "$1-$2");
+
+const stars = (t: Truck) => (t.rating ? `★ ${Number(t.rating).toFixed(1)} (${t.ratings})` : "");
 
 const CALL_ERRORS: Record<string, string> = {
   not_available: "Энэ машин дөнгөж сая ажилд гарлаа. Өөр машин сонгоно уу.",
@@ -117,6 +119,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
                 </button>
               ))}
             </div>
+            <RateJob typeName={typeName} />
             {notice && <p className="notice">{notice}</p>}
             {offline && <p className="notice">Холболт тасарлаа. Дахин холбогдохыг оролдож байна.</p>}
             {trucks === null && !offline && <p className="empty">Ойрхон машин хайж байна…</p>}
@@ -132,7 +135,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
                     <Photo truck={t} />
                     <span className="who">
                       <strong>{t.name}</strong>
-                      <small>{[typeName(t.vehicle_type), t.vehicle_model].filter(Boolean).join(", ")}</small>
+                      <small>{[stars(t), typeName(t.vehicle_type), t.vehicle_model].filter(Boolean).join(", ")}</small>
                     </span>
                     <span className="distance">{distance(t.distance_m)}</span>
                   </button>
@@ -147,6 +150,58 @@ export function Finder({ types }: { types: VehicleType[] }) {
         )}
       </section>
     </main>
+  );
+}
+
+/** Asks a returning customer about a job the driver confirmed. */
+function RateJob({ typeName }: { typeName: (code: string) => string }) {
+  const [job, setJob] = useState<Job | null>(null);
+  const [state, setState] = useState<"ask" | "failed" | "done">("ask");
+
+  useEffect(() => {
+    fetch("/api/rate")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((found: Job | null) => {
+        if (found && localStorage.getItem("skipped-job") !== String(found.id)) setJob(found);
+      })
+      .catch(() => {}); // Rating is optional, so it stays out of the way when it cannot load.
+  }, []);
+
+  if (!job) return null;
+  if (state === "done") return <p className="notice">Үнэлгээ өгсөнд баярлалаа.</p>;
+
+  const rate = async (rating: number) => {
+    const res = await fetch("/api/rate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ job: job.id, rating }),
+    }).catch(() => null);
+    setState(res?.ok ? "done" : "failed");
+  };
+
+  return (
+    <div className="rate">
+      <p>
+        <b>{job.name}</b> ({typeName(job.vehicle_type)}) хэр ажилласан бэ?
+      </p>
+      <div>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} onClick={() => rate(n)} aria-label={`5-аас ${n}`}>
+            {n}
+          </button>
+        ))}
+      </div>
+      {state === "failed" && <p>Илгээж чадсангүй. Дахин дарна уу.</p>}
+      <button
+        className="link"
+        onClick={() => {
+          localStorage.setItem("skipped-job", String(job.id));
+          setJob(null);
+        }}
+      >
+        Алгасах
+      </button>
+    </div>
   );
 }
 
@@ -206,7 +261,7 @@ function TruckDetail({
           <h2 ref={heading} tabIndex={-1}>
             {truck.name}
           </h2>
-          <p>{[typeName, truck.vehicle_model].filter(Boolean).join(", ")}</p>
+          <p>{[stars(truck), typeName, truck.vehicle_model].filter(Boolean).join(", ")}</p>
           <p>Танаас {distance(truck.distance_m)} зайд, одоо сул</p>
         </div>
       </div>

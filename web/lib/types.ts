@@ -9,7 +9,11 @@ export type Truck = {
   lat: number;
   lng: number;
   distance_m: number;
+  rating: number | null;
+  ratings: number;
 };
+
+export type Job = { id: number; name: string; vehicle_type: string };
 
 export type Approval = "pending" | "approved" | "rejected" | "blocked";
 

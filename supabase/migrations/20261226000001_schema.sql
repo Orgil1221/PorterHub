@@ -57,7 +57,8 @@ create table public.calls (
   created_at timestamptz not null default now(),
   agreed boolean,
   price integer check (price between 0 and 100000000),
-  answered_at timestamptz
+  answered_at timestamptz,
+  rating smallint check (rating between 1 and 5) -- from the customer, once the driver confirmed the job
 );
 create index calls_driver on public.calls (driver_id, created_at);
 create index calls_caller on public.calls (caller_hash, created_at);
@@ -120,7 +121,8 @@ grant select on public.drivers to authenticated;
 create policy "drivers read their own row" on public.drivers
   for select to authenticated using (id = (select auth.uid()));
 
-grant select on public.calls to authenticated;
+-- Ratings and caller hashes stay hidden: a single rating would tell the driver who gave it.
+grant select (id, driver_id, created_at, agreed, price, answered_at) on public.calls to authenticated;
 create policy "drivers read their own calls" on public.calls
   for select to authenticated using (driver_id = (select auth.uid()));
 
