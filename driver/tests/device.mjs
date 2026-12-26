@@ -62,6 +62,10 @@ assert.ifError((await admin.rpc('set_approval', { p_driver: data.user.id, p_appr
 for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) {
   shell('pm', 'grant', APP, `android.permission.${p}`);
 }
+// A slow emulator likes to cover the screen with "Pixel Launcher isn't responding".
+shell('settings', 'put', 'global', 'hide_error_dialogs', '1');
+shell('am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
+await sleep(20_000);
 shell('monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1');
 
 await tap(/^Утасны дугаар$|8 оронтой/);
