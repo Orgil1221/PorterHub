@@ -16,6 +16,11 @@ const types = [
   { code: 'porter', name: 'Портер', active: true },
   { code: 'bongo', name: 'Бонго', active: true },
   { code: 'amjirgaa', name: 'Амжиргаа', active: true },
+  { code: 'mayati', name: 'Маяти', active: true },
+  { code: 'kran', name: 'Крантай машин', active: true },
+  { code: 'tonn5', name: '5 тонн', active: true },
+  { code: 'samosval', name: 'Самосвал', active: true },
+  { code: 'shlanz', name: 'Шланз', active: true },
 ];
 
 let me: Driver | null = {
