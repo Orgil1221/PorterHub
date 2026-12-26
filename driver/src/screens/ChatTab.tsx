@@ -41,7 +41,10 @@ export function ChatTab({ driverId }: { driverId: string }) {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') load();
     });
+    // Live delivery can stall quietly on a weak mobile connection, so look again now and then.
+    const timer = setInterval(load, 20_000);
     return () => {
+      clearInterval(timer);
       sub.remove();
       supabase.removeChannel(channel);
     };

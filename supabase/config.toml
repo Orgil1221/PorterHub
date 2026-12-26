@@ -1,5 +1,15 @@
+# Settings for the local copy started by `supabase start`. The hosted project is configured in its dashboard.
 project_id = "teeverhub"
 
 [db]
-port = 54322
 major_version = 17
+
+[auth.sms]
+enable_signup = true
+enable_confirmations = true
+
+# These numbers sign in with a fixed code and never receive an SMS. Local use only.
+[auth.sms.test_otp]
+97699000001 = "123456"
+97699000002 = "123456"
+97699000003 = "123456"
