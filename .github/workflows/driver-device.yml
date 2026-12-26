@@ -19,7 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.8.0 # pinned: looking up "latest" sometimes hits a GitHub limit and fails the run
       - run: sudo apt-get update -qq && sudo apt-get install -yqq imagemagick
       - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,postgres-meta,mailpit
       - run: npm ci
