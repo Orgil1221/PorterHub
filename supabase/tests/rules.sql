@@ -95,6 +95,7 @@ select public.answer_call((select id from public.calls), true, 80000);
 do $$ begin
   assert (select status from public.drivers) = 'busy', 'agreed means busy';
   assert (select (calls, agreed) = (1, 1) from public.my_stats(1)), 'stats count the job';
+  assert (select (count(*), sum(calls), sum(income)) = (7, 1, 80000) from public.my_days(7)), 'daily income';
 end $$;
 set local role service_role;
 do $$ begin
