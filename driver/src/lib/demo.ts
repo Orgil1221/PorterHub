@@ -1,7 +1,7 @@
 import type { Driver, FleetTruck, Message, Status } from './types';
 
 // Stands in for the server so every screen can be seen without Supabase: EXPO_PUBLIC_DEMO=1.
-// Everything here is invented and is forgotten when the app restarts. Any phone number and code will sign in.
+// Everything here is invented and is forgotten when the app restarts. Any phone number signs in with DEMO_CODE.
 export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
 
 const ME = '00000000-0000-4000-8000-000000000001';
@@ -130,10 +130,13 @@ const json = (data: unknown, status = 200) =>
 
 const user = { id: ME, aud: 'authenticated', role: 'authenticated', phone: '97699112233', app_metadata: {}, user_metadata: {}, created_at: ago(0) };
 
+export const DEMO_CODE = '111111';
+
 /** Answers the requests the Supabase client would send over the network. */
 export async function demoFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const [, service, , name, detail] = new URL(String(input instanceof Request ? input.url : input)).pathname.split('/');
   if (service === 'auth') {
+    if (name === 'verify' && JSON.parse(String(init?.body)).token !== DEMO_CODE) return json({ error_code: 'otp_expired', msg: 'Token has expired or is invalid' }, 403);
     if (name === 'verify') return json({ access_token: 'e30.e30.demo', refresh_token: 'demo', token_type: 'bearer', expires_in: 365 * 86_400, user });
     return json(name === 'user' ? user : {});
   }

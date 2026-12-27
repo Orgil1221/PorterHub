@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, Text } from 'react-native';
+import { DEMO, DEMO_CODE } from '../lib/demo';
 import { explain, supabase } from '../lib/supabase';
 import { Button, Field, Notice, styles } from '../ui';
 
@@ -29,7 +30,7 @@ export function SignInScreen() {
         <Text style={styles.title}>TeeverHub Жолооч</Text>
         {sent ? (
           <>
-            <Text style={styles.text}>{phone} дугаарт ирсэн 6 оронтой кодыг оруулна уу.</Text>
+            <Text style={styles.text}>{DEMO ? `Туршилтын горим: SMS ирэхгүй. Код нь ${DEMO_CODE}.` : `${phone} дугаарт ирсэн 6 оронтой кодыг оруулна уу.`}</Text>
             <Field
               label="Код"
               value={code}
