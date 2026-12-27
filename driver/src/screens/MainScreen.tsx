@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Notifications from 'expo-notifications';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, Text, View } from 'react-native';
 import type { Driver, VehicleType } from '../lib/types';
@@ -26,6 +27,12 @@ export function MainScreen({ driver, types, reload, onEdit }: Props) {
     });
     return () => sub.remove();
   }, [tab]);
+
+  // Orders and calls are answered on the map tab.
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener(() => setTab('map'));
+    return () => sub.remove();
+  }, []);
 
   return (
     <View style={{ flex: 1 }}>

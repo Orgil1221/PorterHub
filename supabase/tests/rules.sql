@@ -161,6 +161,104 @@ do $$ begin
 end $$;
 set local role authenticated;
 
+-- Orders. Both drivers have a Bongo now: B is free near the pickup, A is free in another district.
+reset role;
+create function pg_temp.order_as(p_caller text) returns void language sql as $$
+  select public.create_order(p_caller, 'ip', 'bongo', 47.93, 106.99, 'Сансар', 47.87, 106.82, 'Яармаг', 8400, 150000, 200000, 1, 'Буйдан', '88112233');
+$$;
+update public.drivers set vehicle_type = 'bongo' where id = '00000000-0000-0000-0000-00000000000a';
+set local role authenticated;
+select pg_temp.fails_with($$select * from public.orders$$, 'permission denied');
+select pg_temp.fails_with($$select public.cancel_order('x')$$, 'permission denied');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.set_status('free'); select public.update_location(47.80, 106.70);
+set local role service_role;
+select pg_temp.order_as('orderer');
+select pg_temp.fails_with($$select pg_temp.order_as('orderer')$$, 'order_exists');
+do $$ begin
+  assert (select state = 'open' and drivers = 1 and driver_phone is null from public.customer_order('orderer')), 'the order waits, one driver is near';
+  assert not exists (select 1 from public.customer_order('someone else')), 'orders are private to their customer';
+end $$;
+select set_config('test.order', (select id::text from public.customer_order('orderer')), true);
+set local role authenticated;
+do $$ begin assert not exists (select 1 from public.open_orders()), 'far drivers do not see it at first'; end $$;
+reset role;
+update public.orders set created_at = now() - interval '6 minutes';
+set local role authenticated;
+do $$ begin assert (select count(*) from public.open_orders()) = 1, 'the whole city sees it later'; end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert (select from_label || helpers from public.open_orders()) = 'Сансар1', 'the near driver sees it'; end $$;
+
+-- One driver takes it; the other cannot. A refusal offers it again, but not to the one who refused.
+select public.take_order(current_setting('test.order')::bigint);
+select pg_temp.fails_with($$select public.take_order(current_setting('test.order')::bigint)$$, 'finish_first');
+do $$ begin assert (select phone = '88112233' and not agreed from public.my_order()), 'the driver who took it sees the phone'; end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+do $$ begin assert not exists (select 1 from public.open_orders()) and not exists (select 1 from public.my_order()), 'nobody else sees it'; end $$;
+select pg_temp.fails_with($$select public.take_order(current_setting('test.order')::bigint)$$, 'order_gone');
+set local role service_role;
+do $$ begin assert (select state || driver_name from public.customer_order('orderer')) = 'heldDorj', 'the customer sees who took it'; end $$;
+select pg_temp.fails_with($$select pg_temp.order_as('orderer')$$, 'order_exists');
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select public.answer_call((select call_id from public.my_order()), false);
+do $$ begin assert not exists (select 1 from public.open_orders()) and not exists (select 1 from public.my_order()), 'refused for good'; end $$;
+select pg_temp.fails_with($$select public.take_order(current_setting('test.order')::bigint)$$, 'order_gone');
+
+-- Agreeing makes a job like any other; the driver keeps the addresses until it ends.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.take_order(current_setting('test.order')::bigint);
+select public.answer_call((select call_id from public.my_order()), true, 160000);
+do $$ begin assert (select agreed and to_label = 'Яармаг' from public.my_order()), 'the job keeps its addresses'; end $$;
+set local role service_role;
+select public.cancel_order('orderer');
+do $$ begin
+  assert not exists (select 1 from public.customer_order('orderer')), 'no longer an open order';
+  assert (select name from public.my_truck(47.93, 106.99, 'orderer')) = 'Bat', 'the customer follows the truck';
+  assert (select phone from public.orders where caller_hash = 'orderer') = '88112233', 'an agreed order cannot be cancelled';
+end $$;
+set local role authenticated;
+select public.set_status('free');
+do $$ begin assert not exists (select 1 from public.my_order()), 'the phone goes when the job ends'; end $$;
+
+-- A driver who takes an order and stays silent loses it, and a cancelled order is erased and leaves its driver.
+set local role service_role;
+select pg_temp.order_as('second');
+select set_config('test.order', (select id::text from public.customer_order('second')), true);
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select public.take_order(current_setting('test.order')::bigint);
+reset role;
+update public.calls set created_at = now() - interval '16 minutes' where order_id = current_setting('test.order')::bigint;
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.take_order(current_setting('test.order')::bigint);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert not exists (select 1 from public.my_order()), 'the silent driver lost it'; end $$;
+set local role service_role;
+select public.cancel_order('second');
+do $$ begin assert (select phone || cargo || from_label from public.orders where caller_hash = 'second') = '', 'cancelling erases what was written'; end $$;
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+do $$ begin assert not exists (select 1 from public.my_order()), 'the driver sees it is gone'; end $$;
+
+-- Nobody took it in time; the customer may order again. Old orders are deleted, their calls stay.
+set local role service_role;
+select pg_temp.order_as('third');
+reset role;
+update public.orders set created_at = now() - interval '61 minutes' where caller_hash = 'third';
+do $$ begin assert (select state from public.customer_order('third')) = 'expired', 'an hour is the limit'; end $$;
+select pg_temp.order_as('third');
+do $$ begin assert (select state from public.customer_order('third')) = 'open', 'and it can be sent again'; end $$;
+update public.orders set created_at = now() - interval '31 days' where caller_hash = 'orderer';
+select public.forget_callers();
+do $$ begin
+  assert not exists (select 1 from public.orders where caller_hash = 'orderer'), 'old orders are deleted';
+  assert exists (select 1 from public.calls where price = 160000 and order_id is null), 'their calls stay';
+end $$;
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+
 -- Editing the profile needs a new approval and drops the position.
 select public.save_profile('Dorj', 'bongo', 'Kia', '5678УБА', null, 'v1');
 do $$ begin assert (select (approval, status) = ('pending', 'off') from public.drivers), 'edits are reviewed'; end $$;

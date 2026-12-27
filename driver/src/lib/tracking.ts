@@ -2,19 +2,52 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
+import { route, showPrice } from './orders';
 import { supabase } from './supabase';
+import type { OpenOrder } from './types';
 
 const TASK = 'share-location';
 const CHANNEL = 'calls';
 const BUSY_REMINDER = 'still-busy';
 const BUSY_REMINDER_SECONDS = 3 * 60 * 60;
 const LAST_REMINDER = 'last-reminded-call';
+const ORDERS_CHANNEL = 'orders';
+const TOLD_ORDERS = 'told-orders';
+
+// Android keeps quiet about a notification while the app is open, unless told otherwise. A new order is worth a sound.
+Notifications.setNotificationHandler({
+  handleNotification: async ({ request }) => {
+    const isOrder = Boolean(request.content.data?.order);
+    return { shouldShowBanner: isOrder, shouldShowList: isOrder, shouldPlaySound: isOrder, shouldSetBadge: false };
+  },
+});
 
 async function send({ coords }: Location.LocationObject) {
   const { data: call, error } = await supabase.rpc('update_location', { p_lat: coords.latitude, p_lng: coords.longitude });
   // Blocked or signed out elsewhere: stop following the driver. Other errors wait for the next position.
   if (error?.message === 'not_approved') await stopTracking();
   else if (call) await remind(String(call));
+  if (!error) await tellAboutOrders();
+}
+
+/** The position is sent every half minute even with the screen off, so asking then needs no push service. */
+async function tellAboutOrders() {
+  const { data } = await supabase.rpc('open_orders');
+  const orders = data as OpenOrder[] | null;
+  if (!orders?.length) return;
+  const told: number[] = JSON.parse((await AsyncStorage.getItem(TOLD_ORDERS)) ?? '[]');
+  const fresh = orders.filter((o) => !told.includes(o.id));
+  if (!fresh.length) return;
+  await AsyncStorage.setItem(TOLD_ORDERS, JSON.stringify([...told, ...fresh.map((o) => o.id)].slice(-50)));
+  const [first] = fresh; // the nearest
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: fresh.length > 1 ? `${fresh.length} шинэ захиалга` : `Шинэ захиалга: ${showPrice(first)}`,
+      body: route(first),
+      data: { order: first.id },
+    },
+    trigger: { channelId: ORDERS_CHANNEL },
+  });
 }
 
 /** Without this, a driver who agreed a job by phone easily forgets to stop showing as free. */
@@ -22,7 +55,7 @@ async function remind(call: string) {
   if ((await AsyncStorage.getItem(LAST_REMINDER)) === call) return;
   await AsyncStorage.setItem(LAST_REMINDER, call);
   await Notifications.scheduleNotificationAsync({
-    content: { title: 'Ажилдаа тохирсон уу?', body: 'TeeverHub-аас хэрэглэгч залгасан. Хариултаа тэмдэглээрэй.' },
+    content: { title: 'Ажилдаа тохирсон уу?', body: 'Хэрэглэгчтэй тохирсон эсэхээ TeeverHub дээр тэмдэглээрэй.' },
     trigger: { channelId: CHANNEL },
   });
 }
@@ -51,6 +84,11 @@ export async function startTracking(): Promise<boolean> {
   await Notifications.setNotificationChannelAsync(CHANNEL, {
     name: 'Дуудлагын сануулга',
     importance: Notifications.AndroidImportance.HIGH,
+  });
+  await Notifications.setNotificationChannelAsync(ORDERS_CHANNEL, {
+    name: 'Шинэ захиалга',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 400, 200, 400],
   });
   await Notifications.requestPermissionsAsync();
   if (await Location.hasStartedLocationUpdatesAsync(TASK)) return true;
