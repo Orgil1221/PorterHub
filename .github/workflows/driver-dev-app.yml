@@ -28,6 +28,7 @@ jobs:
         env:
           APP_VARIANT: development
           EXPO_PUBLIC_DEMO: "1"
+          EXPO_PUBLIC_HIHI_KEY: ${{ vars.HIHI_KEY }}
         run: |
           npx expo prebuild --platform android --no-install
           mkdir -p android/app/src/main/assets

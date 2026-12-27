@@ -1,9 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, AppState, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
 import type { Message } from '../lib/types';
-import { Button, colors, Notice, styles } from '../ui';
+import { colors, Notice, styles } from '../ui';
 
 const HIDDEN = 'hidden-drivers';
 const COLUMNS = 'id, driver_id, author_name, body, created_at';
@@ -90,6 +91,9 @@ export function ChatTab({ driverId }: { driverId: string }) {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line }}>
+        <Text style={styles.title}>Жолоочдын чат</Text>
+      </View>
       <FlatList
         inverted
         data={(messages ?? []).filter((m) => !hidden.includes(m.driver_id))}
@@ -100,20 +104,21 @@ export function ChatTab({ driverId }: { driverId: string }) {
           return (
             <View
               style={{
-                maxWidth: '82%', alignSelf: mine ? 'flex-end' : 'flex-start', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 9,
+                maxWidth: '82%', alignSelf: mine ? 'flex-end' : 'flex-start', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9,
+                [mine ? 'borderBottomRightRadius' : 'borderBottomLeftRadius']: 6,
                 backgroundColor: mine ? colors.blue : colors.ground,
               }}
             >
               {!mine && (
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16 }}>
-                  <Text style={[styles.label, { flexShrink: 1 }]}>{item.author_name}</Text>
+                  <Text style={[styles.label, { flexShrink: 1, color: colors.blue }]}>{item.author_name}</Text>
                   <Pressable accessibilityRole="button" accessibilityLabel="Гомдол гаргах, нуух" hitSlop={14} onPress={() => options(item)}>
                     <Text style={styles.label}>⋯</Text>
                   </Pressable>
                 </View>
               )}
               <Text style={[styles.text, mine && { color: colors.white }]}>{item.body}</Text>
-              <Text style={{ fontSize: 12, color: mine ? '#d5e0fb' : colors.muted, textAlign: 'right' }}>{when(item.created_at)}</Text>
+              <Text style={[styles.muted, { fontSize: 12, lineHeight: 16, textAlign: 'right' }, mine && { color: '#d5e0fb' }]}>{when(item.created_at)}</Text>
             </View>
           );
         }}
@@ -135,9 +140,21 @@ export function ChatTab({ driverId }: { driverId: string }) {
             onChangeText={setDraft}
             maxLength={500}
             multiline
-            style={[styles.input, { flex: 1, maxHeight: 120 }]}
+            style={[styles.input, { minHeight: 50, maxHeight: 120, borderRadius: 25, paddingHorizontal: 18, backgroundColor: colors.ground }]}
           />
-          <Button title="Илгээх" onPress={send} busy={sending} disabled={!draft.trim()} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Илгээх"
+            accessibilityState={{ disabled: sending || !draft.trim(), busy: sending }}
+            disabled={sending || !draft.trim()}
+            onPress={send}
+            style={({ pressed }) => [
+              { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.blue },
+              !draft.trim() && { opacity: 0.45 }, pressed && styles.pressed,
+            ]}
+          >
+            {sending ? <ActivityIndicator color={colors.white} /> : <Ionicons name="send" size={20} color={colors.white} />}
+          </Pressable>
         </View>
       </View>
     </KeyboardAvoidingView>

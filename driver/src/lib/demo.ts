@@ -130,7 +130,7 @@ const json = (data: unknown, status = 200) =>
 
 const user = { id: ME, aud: 'authenticated', role: 'authenticated', phone: '97699112233', app_metadata: {}, user_metadata: {}, created_at: ago(0) };
 
-export const DEMO_CODE = '111111';
+export const DEMO_CODE = '123456';
 
 /** Answers the requests the Supabase client would send over the network. */
 export async function demoFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

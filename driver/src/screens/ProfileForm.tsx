@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
@@ -5,8 +6,9 @@ import { Image, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from '
 import { CONSENT_POINTS, CONSENT_VERSION } from '../lib/consent';
 import { BUCKET, removePhotos } from '../lib/photos';
 import { explain, supabase } from '../lib/supabase';
+import { truckPhoto } from '../lib/trucks';
 import type { Driver, VehicleType } from '../lib/types';
-import { Button, Choice, colors, Field, Notice, styles } from '../ui';
+import { Button, colors, Field, Notice, styles } from '../ui';
 
 async function uploadPhoto(userId: string, uri: string): Promise<string> {
   const image = await ImageManipulator.manipulate(uri).resize({ width: 1024 }).renderAsync();
@@ -89,7 +91,28 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
         <Field label="Нэр" value={name} onChangeText={setName} maxLength={60} autoComplete="name" />
         <View style={{ gap: 6 }}>
           <Text style={styles.label}>Машины төрөл</Text>
-          <Choice options={types.filter((t) => t.active || t.code === driver?.vehicle_type).map((t) => ({ value: t.code, label: t.name }))} value={type} onChange={setType} />
+          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -4 }}>
+            {types.filter((t) => t.active || t.code === driver?.vehicle_type).map((t) => {
+              const on = t.code === type;
+              return (
+                <View key={t.code} style={{ width: '33.33%', padding: 4 }}>
+                  <Pressable
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={t.name}
+                    onPress={() => setType(t.code)}
+                    style={({ pressed }) => [
+                      { flex: 1, alignItems: 'center', gap: 2, padding: 6, paddingBottom: 8, borderRadius: 16, borderWidth: 2, borderColor: on ? colors.blue : colors.ground, backgroundColor: on ? colors.white : colors.ground },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Image source={truckPhoto(t.code)} style={{ width: '100%', height: 64 }} resizeMode="contain" />
+                    <Text numberOfLines={2} style={[styles.label, { fontSize: 14, textAlign: 'center' }, on && { color: colors.blue }]}>{t.name}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
         </View>
         <Field label="Загвар, даац (заавал биш)" value={model} onChangeText={setModel} maxLength={60} placeholder="Hyundai Porter 2, 1 тонн" />
         <Field label="Улсын дугаар" value={plate} onChangeText={setPlate} maxLength={12} autoCapitalize="characters" placeholder="1234 УБА" />
@@ -98,12 +121,12 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
           <Text style={styles.label}>Машины зураг</Text>
           {shown && <Image source={{ uri: shown }} accessibilityLabel="Машины зураг" style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: 14 }} />}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}><Button title="Зураг авах" kind="secondary" onPress={() => pick('camera')} /></View>
-            <View style={{ flex: 1 }}><Button title="Сангаас сонгох" kind="secondary" onPress={() => pick('library')} /></View>
+            <View style={{ flex: 1 }}><Button title="Зураг авах" icon="camera" kind="secondary" onPress={() => pick('camera')} /></View>
+            <View style={{ flex: 1 }}><Button title="Сангаас" icon="images" kind="secondary" onPress={() => pick('library')} /></View>
           </View>
         </View>
 
-        <View style={{ gap: 8, backgroundColor: colors.ground, borderRadius: 14, padding: 14 }}>
+        <View style={{ gap: 8, backgroundColor: colors.ground, borderRadius: 16, padding: 14 }}>
           <Text style={styles.subtitle}>Байршлын зөвшөөрөл</Text>
           {CONSENT_POINTS.map((point) => (
             <Text key={point} style={styles.muted}>{point}</Text>
@@ -120,7 +143,7 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
                 backgroundColor: agreed ? colors.blue : colors.white, alignItems: 'center', justifyContent: 'center',
               }}
             >
-              {agreed && <Text style={{ color: colors.white, fontWeight: '700' }}>✓</Text>}
+              {agreed && <Ionicons name="checkmark" size={18} color={colors.white} />}
             </View>
             <Text style={[styles.text, { flex: 1 }]}>Уншсан, зөвшөөрч байна</Text>
           </Pressable>

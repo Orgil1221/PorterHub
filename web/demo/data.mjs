@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 // Invented drivers, calls and complaints. The phone numbers start with 00, so they cannot belong to anyone.
 export const ADMIN = { email: "admin@teeverhub.test", password: randomBytes(4).toString("hex") }; // new at each start
-export const SMS_CODE = "111111"; // customers sign in with it: the demo sends no SMS
+export const SMS_CODE = "123456"; // customers sign in with it: the demo sends no SMS
 
 const D = (name, type, model, plate, more = {}) => ({ name, type, model, plate, ...more });
 export const DRIVERS = [

@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
@@ -11,14 +12,20 @@ import { MainScreen } from './screens/MainScreen';
 import { ProfileForm } from './screens/ProfileForm';
 import { SignInScreen } from './screens/SignInScreen';
 import { WaitingScreen } from './screens/WaitingScreen';
-import { Button, colors, Notice, styles } from './ui';
+import { Button, colors, fonts, Notice, styles } from './ui';
 
 export default function App() {
+  const [loaded, failed] = useFonts(fonts);
+  if (!loaded && !failed) return null; // a moment; the fonts are inside the app
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <SafeAreaView style={styles.screen}>
-        {DEMO && <Text style={[styles.muted, { textAlign: 'center', paddingVertical: 4 }]}>Туршилтын горим: бүх мэдээлэл зохиомол</Text>}
+        {DEMO && (
+          <Text style={[styles.muted, { textAlign: 'center', paddingVertical: 3, fontSize: 13, color: colors.ink, backgroundColor: colors.cream }]}>
+            Туршилтын горим: бүх мэдээлэл зохиомол
+          </Text>
+        )}
         {configured ? <Root /> : <NotConfigured />}
       </SafeAreaView>
     </SafeAreaProvider>

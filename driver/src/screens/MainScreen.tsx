@@ -34,16 +34,18 @@ export function MainScreen({ driver, types, reload, onEdit }: Props) {
         {tab === 'chat' && <ChatTab driverId={driver.id} />}
         {tab === 'profile' && <ProfileTab driver={driver} types={types} onEdit={onEdit} />}
       </View>
-      <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line }}>
+      <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingHorizontal: 8, borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.white }}>
         {TABS.map((t) => (
           <Pressable
             key={t.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t.key }}
             onPress={() => setTab(t.key)}
-            style={{ flex: 1, minHeight: 60, gap: 2, alignItems: 'center', justifyContent: 'center' }}
+            style={{ flex: 1, minHeight: 64, gap: 3, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Ionicons name={t.icon} size={22} color={tab === t.key ? colors.blue : colors.muted} />
+            <View style={{ paddingHorizontal: 18, paddingVertical: 3, borderRadius: 14, backgroundColor: tab === t.key ? colors.ground : colors.white }}>
+              <Ionicons name={tab === t.key ? t.icon : `${t.icon}-outline`} size={22} color={tab === t.key ? colors.blue : colors.muted} />
+            </View>
             <Text style={[styles.label, { fontSize: 13, color: tab === t.key ? colors.blue : colors.muted }]}>{t.label}</Text>
           </Pressable>
         ))}

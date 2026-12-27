@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
+import { truckPhoto } from '../lib/trucks';
 import { removePhotos } from '../lib/photos';
 import { scheduleBusyReminder, stopTracking } from '../lib/tracking';
 import type { Driver, VehicleType } from '../lib/types';
@@ -87,7 +88,12 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-        {photo && <Image source={{ uri: photo }} accessibilityLabel="Машины зураг" style={{ width: 84, height: 84, borderRadius: 16 }} />}
+        <Image
+          source={photo ? { uri: photo } : truckPhoto(driver.vehicle_type)}
+          accessibilityLabel="Машины зураг"
+          resizeMode={photo ? 'cover' : 'contain'}
+          style={{ width: 92, height: 92, borderRadius: 16, backgroundColor: colors.ground }}
+        />
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{driver.name}</Text>
           <Text style={styles.muted}>{[type, driver.vehicle_model].filter(Boolean).join(', ')}</Text>
@@ -97,19 +103,26 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
 
       <Choice options={PERIODS} value={days} onChange={setDays} />
       {error !== '' && <Notice>{error}</Notice>}
-      <View style={{ borderRadius: 16, backgroundColor: colors.ground, padding: 16, gap: 12 }}>
-        <Stat label="Дуудлага" value={stats ? String(stats.calls) : '…'} />
-        <Stat label="Тохирсон ажил" value={stats ? String(stats.agreed) : '…'} />
-        <Stat label="Орлого" value={income === undefined ? '…' : money(income)} />
-        <Stat label="Үнэлгээ" value={!stats ? '…' : stats.rating ? `★ ${Number(stats.rating).toFixed(1)} (${stats.ratings})` : 'Алга'} />
-        <Stat label="Сул байсан цаг" value={stats ? hours(stats.free_minutes) : '…'} />
-        <Text style={styles.muted}>Орлогод "Тохирсон" дарахдаа бичсэн үнийг тань нэмж тооцно.</Text>
+      <View style={{ gap: 8 }}>
+        <View style={[styles.card, { gap: 2, backgroundColor: colors.mint }]}>
+          <Text style={styles.muted}>Орлого</Text>
+          <Text style={[styles.title, { fontSize: 30, lineHeight: 38, color: colors.free }]}>{income === undefined ? '…' : money(income)}</Text>
+          <Text style={styles.muted}>"Тохирсон" дарахдаа бичсэн үнийн нийлбэр.</Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Stat label="Дуудлага" value={stats ? String(stats.calls) : '…'} />
+          <Stat label="Тохирсон ажил" value={stats ? String(stats.agreed) : '…'} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Stat label="Үнэлгээ" value={!stats ? '…' : stats.rating ? `★ ${Number(stats.rating).toFixed(1)} (${stats.ratings})` : 'Алга'} />
+          <Stat label="Сул байсан цаг" value={stats ? hours(stats.free_minutes) : '…'} />
+        </View>
       </View>
       {history && <CallsByDay days={history.slice(-7)} />}
 
-      <Button title="Мэдээллээ засах" kind="secondary" onPress={onEdit} disabled={busy} />
-      {WEB && <Button title="Нууцлалын бодлого" kind="secondary" onPress={() => Linking.openURL(`${WEB}/nuutslal`)} />}
-      <Button title="Гарах" kind="secondary" onPress={signOut} busy={busy} />
+      <Button title="Мэдээллээ засах" icon="create" kind="secondary" onPress={onEdit} disabled={busy} />
+      {!!WEB && <Button title="Нууцлалын бодлого" icon="shield-checkmark" kind="secondary" onPress={() => Linking.openURL(`${WEB}/nuutslal`)} />}
+      <Button title="Гарах" icon="log-out" kind="secondary" onPress={signOut} busy={busy} />
       <Button title="Бүртгэлээ устгах" kind="danger" onPress={confirmDelete} disabled={busy} />
     </ScrollView>
   );
@@ -121,7 +134,7 @@ const BAR_AREA = 96;
 function CallsByDay({ days }: { days: Day[] }) {
   const most = Math.max(1, ...days.map((d) => d.calls));
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 12, padding: 14, borderWidth: 1, borderColor: colors.line, borderRadius: 16 }}>
       <Text style={styles.subtitle}>Сүүлийн 7 хоногийн дуудлага</Text>
       <View style={{ flexDirection: 'row' }}>
         {days.map((d, i) => {
@@ -133,7 +146,7 @@ function CallsByDay({ days }: { days: Day[] }) {
                 <Text style={styles.muted}>{d.calls}</Text>
                 <View style={{ width: 22, height: (d.calls / most) * BAR_AREA, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: colors.blue }} />
               </View>
-              <Text style={[styles.muted, { marginTop: 6 }, today && { color: colors.ink, fontWeight: '700' }]}>{name}</Text>
+              <Text style={[styles.muted, { marginTop: 6 }, today && [styles.label, { fontSize: 14 }]]}>{name}</Text>
             </View>
           );
         })}
@@ -144,9 +157,9 @@ function CallsByDay({ days }: { days: Day[] }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <Text style={styles.text}>{label}</Text>
-      <Text style={styles.title}>{value}</Text>
+    <View style={[styles.card, { flex: 1, gap: 2 }]}>
+      <Text style={styles.muted}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.title, { fontSize: 20 }]}>{value}</Text>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 # Builds the driver app as an APK that can be installed directly on an Android phone.
-# Set the three values under Settings > Secrets and variables > Actions > Variables first.
+# Set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, WEB_URL and HIHI_KEY under Settings > Secrets and variables > Actions > Variables first.
 name: Driver APK
 on:
   workflow_dispatch:
@@ -21,6 +21,7 @@ jobs:
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       EXPO_PUBLIC_WEB_URL: ${{ vars.WEB_URL }}
+      EXPO_PUBLIC_HIHI_KEY: ${{ vars.HIHI_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

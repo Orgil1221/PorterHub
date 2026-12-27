@@ -1,8 +1,10 @@
-// Draws the 3D trucks shown on the map: `npm run trucks` writes public/trucks/*.webp, `npm run trucks -- kran` only that one.
+// Draws the 3D trucks shown on the maps: `npm run trucks` writes public/trucks/*.webp, `npm run trucks -- kran` only that one.
+// The driver app gets its own copy in driver/assets/trucks, and there each truck also with boxes on its bed: *-full.webp.
 // Each picture is a sheet of the same model turned in steps, so a phone only shows images and stays smooth with many trucks.
 // Lengths are in metres, from the makers' published dimensions; the shapes are our own, without badges.
 // In a model, x points forward from the front bumper (0 to -length), y to the left, z up.
-import { mkdir } from "node:fs/promises";
+import { copyFile, mkdir } from "node:fs/promises";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
@@ -33,6 +35,10 @@ const shade = (m, k) => ({ ...m, rgb: m.rgb.map((c) => c * k) });
 /** A list of triangles: [three points, material or (point, normal) => material]. */
 class Model {
   triangles = [];
+  /** `loaded`: with boxes on the bed. */
+  constructor(loaded) {
+    this.loaded = loaded;
+  }
   add(a, b, c, material) {
     this.triangles.push([[a, b, c], material]);
   }
@@ -115,7 +121,38 @@ const cabSkin = ({ body, window, lamps, front, glassTop, glassLow, half, door })
   return body;
 };
 
+const CARTONS = ["#cf9a5b", "#b9824a", "#dcb27a"].map((h) => paint(h, 0.05));
+const TAPE = paint("#f0dfbd", 0.2);
+// One group of boxes: along the bed and across it as parts of 1, and how far each stands above the bed's walls.
+const GROUP = [
+  [0.02, 0.34, 0.03, 0.55, 0.66], [0.04, 0.32, 0.58, 0.96, 0.4],
+  [0.37, 0.64, 0.06, 0.44, 0.34], [0.36, 0.67, 0.47, 0.97, 0.56],
+  [0.7, 0.97, 0.05, 0.62, 0.48], [0.71, 0.93, 0.66, 0.95, 0.26],
+];
+/** Large taped boxes that stand out above the walls, so that a loaded truck is recognised at the size of a map marker. */
+function cargo(model, { from, to, half, floor, wall }) {
+  const scale = half / 0.87;
+  const groups = Math.max(1, Math.round((from - to) / (3 * scale)));
+  const step = (from - to) / groups;
+  const wide = (half - 0.06) * 2;
+  for (let g = 0; g < groups; g++) {
+    GROUP.forEach(([a, b, c, d, high], i) => {
+      const [x0, x1] = [from - 0.05 - (g + b) * step, from - 0.05 - (g + a) * step];
+      const [y0, y1] = [c, d].map((k) => (g % 2 ? 1 - k : k) * wide - wide / 2).sort((p, q) => p - q);
+      const top = wall + high * scale;
+      const m = CARTONS[(i + g) % CARTONS.length];
+      const line = 0.03 * scale;
+      model.box(Math.max(x0, to + 0.06), x1, y0, y1, floor, top, ([x, y, z], n) => {
+        if (Math.abs(y - (y0 + y1) / 2) < 0.055 * scale && (n[2] > 0.7 || z > top - 0.16 * scale) && Math.abs(n[1]) < 0.7) return TAPE;
+        const edges = [x - x0, x1 - x, y - y0, y1 - y, top - z].filter((e) => e < line).length;
+        return edges > 1 ? shade(m, 0.72) : m;
+      });
+    });
+  }
+}
+
 function flatbed(model, { from, to, half, floor, wall, body, posts, inner }) {
+  if (model.loaded) cargo(model, { from, to, half, floor, wall });
   // Ribs on the outside, slats on the floor.
   const ribs = ([x, y, z], n) =>
     n[2] > 0.7 ? shade(body, 1.12) : Math.abs(y) < half - 0.03 && Math.abs(n[1]) > 0.7 ? shade(body, 0.72)
@@ -147,8 +184,8 @@ const mirrors = (model, x, half, z) => {
 };
 const back = (points) => points.map(([x, z]) => [-x, z]);
 
-function porter() {
-  const model = new Model();
+function porter(loaded) {
+  const model = new Model(loaded);
   const body = paint("#1766b5");
   const half = 0.87;
   const outline = back([[0.03, 0.46], [0, 0.6], [0.01, 0.78], [0.05, 0.98], [0.1, 1.12], [0.22, 1.28], [0.55, 1.6], [0.86, 1.86], [1.0, 1.94], [1.24, 1.98], [1.7, 1.97], [1.88, 1.9], [1.96, 1.72], [1.98, 0.5], [1.7, 0.46]]);
@@ -160,8 +197,8 @@ function porter() {
   return { model, length: 5.1 };
 }
 
-function bongo() {
-  const model = new Model();
+function bongo(loaded) {
+  const model = new Model(loaded);
   const body = paint("#3a8fd6");
   const half = 0.87;
   const outline = back([[0.05, 0.46], [0, 0.58], [0, 0.8], [0.03, 1.0], [0.09, 1.18], [0.2, 1.32], [0.46, 1.64], [0.68, 1.86], [0.84, 1.94], [1.1, 1.97], [1.66, 1.97], [1.84, 1.9], [1.92, 1.72], [1.94, 0.5], [1.7, 0.46]]);
@@ -184,8 +221,8 @@ function uprightCab(model, { body, half, long, tall, wheel, radius }) {
 }
 
 /** Japanese kei trucks: about two thirds of a Porter, white, with small single wheels. */
-function amjirgaa() {
-  const model = new Model();
+function amjirgaa(loaded) {
+  const model = new Model(loaded);
   const body = paint("#e9edf1", 0.2);
   const half = 0.7375;
   const outline = back([[0.03, 0.36], [0, 0.46], [0, 0.74], [0.04, 0.9], [0.14, 1.06], [0.44, 1.56], [0.56, 1.7], [0.74, 1.78], [1.1, 1.78], [1.24, 1.71], [1.3, 1.54], [1.31, 0.4], [1.15, 0.36]]);
@@ -198,8 +235,8 @@ function amjirgaa() {
 }
 
 const MIGHTY = { half: 1.04, long: 1.03, tall: 2.345 / 2.22, wheel: 1.15, radius: 0.39 };
-function mayati() {
-  const model = new Model();
+function mayati(loaded) {
+  const model = new Model(loaded);
   const body = paint("#1a5ea6");
   uprightCab(model, { ...MIGHTY, body });
   underneath(model, { length: 6.21, front: 1.15, rears: [4.55], radius: 0.39, rearRadius: 0.39, half: 1.04, floor: 1.03 });
@@ -208,8 +245,8 @@ function mayati() {
 }
 
 /** The same truck with a crane folded back over its bed. */
-function kran() {
-  const model = new Model();
+function kran(loaded) {
+  const model = new Model(loaded);
   const body = paint("#1a5ea6");
   const crane = paint("#f5b301");
   uprightCab(model, { ...MIGHTY, body });
@@ -228,8 +265,8 @@ function kran() {
 }
 
 /** The five-tonne class. */
-function tonn5() {
-  const model = new Model();
+function tonn5(loaded) {
+  const model = new Model(loaded);
   const body = paint("#e9edf1", 0.25);
   const bed = paint("#2b6cb0");
   uprightCab(model, { body, half: 1.18, long: 1.14, tall: 2.66 / 2.22, wheel: 1.3, radius: 0.47 });
@@ -239,8 +276,8 @@ function tonn5() {
 }
 
 /** A three-axle tipper with a deep steel body that reaches over the cab. */
-function samosval() {
-  const model = new Model();
+function samosval(loaded) {
+  const model = new Model(loaded);
   const body = paint("#c9372c");
   const half = 1.2;
   uprightCab(model, { body, half, long: 1.22, tall: 2.9 / 2.22, wheel: 1.45, radius: 0.53 });
@@ -252,9 +289,9 @@ function samosval() {
   return { model, length: 8.03 };
 }
 
-/** A tractor with a covered trailer, shortened so that it still reads at the size of a map marker. */
-function shlanz() {
-  const model = new Model();
+/** A tractor with a covered trailer, shortened so that it still reads at the size of a map marker. Loaded, the cover is off. */
+function shlanz(loaded) {
+  const model = new Model(loaded);
   const body = paint("#e9edf1", 0.25);
   const cover = paint("#1f63b3", 0.12);
   const half = 1.22;
@@ -264,7 +301,8 @@ function shlanz() {
   for (const x of [9.4, 10.6]) for (const s of [-1, 1]) model.wheel(-x, s * 1.0, 0.5, 0.36);
   model.box(-length + 0.1, -3, -0.5, 0.5, 0.95, 1.3, DARK);
   model.box(-length, -2.6, -half, half, 1.28, 1.42, DARK);
-  model.box(-length, -2.6, -half, half, 1.42, 3.6, ([x, y, z], n) =>
+  if (loaded) flatbed(model, { from: -2.6, to: -length, half, floor: 1.42, wall: 2.2, body: cover, posts: 3.4, inner: paint("#7f97ad", 0.05) });
+  else model.box(-length, -2.6, -half, half, 1.42, 3.6, ([x, y, z], n) =>
     Math.abs(n[2]) > 0.7 ? shade(cover, Math.abs((((x + 0.2) % 1.4) + 1.4) % 1.4) < 0.05 ? 0.85 : 1.12)
       : Math.abs(n[1]) > 0.7 && (Math.abs(((x % 0.7) + 0.7) % 0.7) < 0.035 || z < 1.55) ? shade(cover, 0.72)
         : Math.abs(n[0]) > 0.7 && Math.abs(y) < 0.03 ? shade(cover, 0.6) : cover);
@@ -343,21 +381,31 @@ async function draw({ model, length }, heading, { size, span, tilt, ground, slan
   return sharp(below).composite([{ input: truck }]).png().toBuffer();
 }
 
-const target = fileURLToPath(new URL("../public/trucks/", import.meta.url));
-await mkdir(target, { recursive: true });
+const [target, app] = ["../public/trucks/", "../../driver/assets/trucks/"].map((path) => fileURLToPath(new URL(path, import.meta.url)));
+for (const folder of [target, app]) await mkdir(folder, { recursive: true });
+
+/** The truck in all its directions on one sheet. */
+async function sheet(truck, view, file) {
+  const frames = [];
+  for (let i = 0; i < FRAMES; i++) {
+    frames.push({ input: await draw(truck, (i / FRAMES) * 2 * Math.PI, { ...view, span: spanOf(truck.length) }), left: (i % COLUMNS) * SIZE, top: Math.floor(i / COLUMNS) * SIZE });
+  }
+  const { size } = await sharp({ create: { width: COLUMNS * SIZE, height: (FRAMES / COLUMNS) * SIZE, channels: 4, background: "#0000" } })
+    .composite(frames)
+    .webp({ quality: 82, alphaQuality: 90 })
+    .toFile(file);
+  console.log(`${basename(file)} ${Math.round(size / 1024)} KB`);
+}
+
 for (const [name, build] of Object.entries({ porter, bongo, amjirgaa, mayati, kran, tonn5, samosval, shlanz })) {
   if (process.argv.length > 2 && !process.argv.includes(name)) continue;
-  const truck = build();
-  for (const [file, view] of [[name, MAP_VIEW], [`${name}-3d`, TILTED_VIEW]]) {
-    const frames = [];
-    for (let i = 0; i < FRAMES; i++) {
-      frames.push({ input: await draw(truck, (i / FRAMES) * 2 * Math.PI, { ...view, span: spanOf(truck.length) }), left: (i % COLUMNS) * SIZE, top: Math.floor(i / COLUMNS) * SIZE });
-    }
-    const { size } = await sharp({ create: { width: COLUMNS * SIZE, height: (FRAMES / COLUMNS) * SIZE, channels: 4, background: "#0000" } })
-      .composite(frames)
-      .webp({ quality: 82, alphaQuality: 90 })
-      .toFile(`${target}${file}.webp`);
-    console.log(`${file}.webp ${Math.round(size / 1024)} KB`);
+  const [truck, full] = [build(false), build(true)];
+  for (const [end, view] of [["", MAP_VIEW], ["-3d", TILTED_VIEW]]) {
+    await sheet(truck, view, `${target}${name}${end}.webp`);
+    await sheet(full, view, `${app}${name}-full${end}.webp`);
   }
-  await sharp(await draw(truck, radians(118), { ...PORTRAIT, span: Math.max(truck.length + 0.45, 4.6) })).webp({ quality: 86 }).toFile(`${target}${name}-photo.webp`);
+  for (const [loaded, file] of [[truck, `${target}${name}-photo.webp`], [full, `${app}${name}-full-photo.webp`]]) {
+    await sharp(await draw(loaded, radians(118), { ...PORTRAIT, span: Math.max(truck.length + 0.45, 4.6) })).webp({ quality: 86 }).toFile(file);
+  }
+  for (const end of ["", "-3d", "-photo"]) await copyFile(`${target}${name}${end}.webp`, `${app}${name}${end}.webp`);
 }
