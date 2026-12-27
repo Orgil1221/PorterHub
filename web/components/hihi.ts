@@ -59,6 +59,12 @@ export async function suggest(text: string, near: Point, session: string, signal
   return found;
 }
 
+/** What is at a point: the nearest address, or its street and district. */
+export async function nameOf(at: Point): Promise<string> {
+  setUpHihi();
+  return (await services.reverse({ lat: at.lat, lng: at.lng, lang: "mn" })).label;
+}
+
 /** A full address, such as "СБД 1-р хороо 15-р байр". */
 export async function findAddress(text: string, near: Point, session: string): Promise<Results> {
   setUpHihi();
