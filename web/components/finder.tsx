@@ -1,12 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { NAME_KEY } from "@/lib/account";
+import { estimate, shortPrice, showPrice } from "@/lib/price";
 import { commonTypes, groupTypes } from "@/lib/fleet";
-import { ONLINE_DEMO, truckModel, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
+import { ONLINE_DEMO, truckModel, type CustomerOrder, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
 import { Brand } from "./brand";
 import { offset, type Point } from "./map-view";
+import { EMPTY, OrderCard, OrderForm, OrderOffer, type Draft } from "./order";
 import { Search, type Place } from "./search";
 
 const Map = dynamic(() => import("./map"), { ssr: false, loading: () => <div className="map" /> });
@@ -24,7 +26,13 @@ const CALL_ERRORS: Record<string, string> = {
   rate_limited: "Хэт олон дугаар харлаа. Нэг цагийн дараа дахин оролдоно уу.",
 };
 
-type View = { name: "home" } | { name: "search" } | { name: "all" } | { name: "type"; code: string };
+type Which = "from" | "to";
+/** With a code, `search` and `point` return to the order form of that truck type. `point` puts a place under the pin. */
+type View =
+  | { name: "home" }
+  | { name: "search" | "point"; which: Which; code?: string }
+  | { name: "all" }
+  | { name: "type" | "order"; code: string };
 const HOME: View = { name: "home" };
 type Size = "home" | "half" | "fit" | "full";
 
@@ -38,6 +46,13 @@ export function Finder({ types }: { types: VehicleType[] }) {
   const [tall, setTall] = useState(false); // a type's list pulled up over the map
   const [point, setPoint] = useState(SUKHBAATAR_SQUARE);
   const [place, setPlace] = useState<Place | null>(null);
+  const [to, setTo] = useState<Place | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [order, setOrder] = useState<CustomerOrder | null>(null);
+  const [aim, setAim] = useState<Point | null>(null); // under the pin while it stands for the destination
+  const aiming = useRef(false);
+  const [asked, setAsked] = useState(0); // counts wishes to load at once
+  const loaded = useRef<(() => void)[]>([]);
   const [moveTo, setMoveTo] = useState<Point | null>(null);
   const [trucks, setTrucks] = useState<Truck[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
@@ -71,18 +86,49 @@ export function Finder({ types }: { types: VehicleType[] }) {
   useEffect(() => locate(false), [locate]);
 
   const moved = useCallback((to: Point) => {
+    if (aiming.current) return setAim(to);
     // The map also reports when only its size changed.
     setPoint((now) => (metres(now, to) < 1 ? now : to));
     setPlace((now) => (now && metres(now.at, to) > 60 ? null : now));
   }, []);
 
-  const pick = (found: Place | null) => {
-    setPlace(found);
+  const goBack = (code?: string) => show(code ? { name: "order", code } : HOME);
+  const pick = (which: Which, code?: string) => (found: Place | null) => {
+    if (which === "to") setTo(found);
+    else setPlace(found);
     if (!found) return;
     setNotice("");
-    setMoveTo({ ...found.at });
-    show(HOME);
+    if (which === "from") setMoveTo({ ...found.at });
+    goBack(code);
   };
+  const pointAt = (which: Which, code?: string) => {
+    if (which === "to") {
+      aiming.current = true;
+      setAim(point);
+      if (to) setMoveTo({ ...to.at });
+    }
+    show({ name: "point", which, code });
+  };
+  /** Ends pointing at the destination: the pin stands for the pickup again. */
+  const endPoint = (which: Which, code: string | undefined, keep: boolean) => {
+    if (which === "to") {
+      aiming.current = false;
+      if (keep && aim) setTo({ label: "", at: aim });
+      setMoveTo({ ...point });
+    } else if (keep) setChosen(true);
+    goBack(code);
+  };
+  // Nobody means the square where the map happens to open, unless they say so. Resizing alone shifts the middle by a metre or two.
+  const [chosen, setChosen] = useState(false);
+  const pickup = useMemo<Place | null>(
+    () => (place || chosen || metres(point, SUKHBAATAR_SQUARE) > 30 ? { label: place?.label ?? "", at: point } : null),
+    [place, chosen, point],
+  );
+  const reload = () =>
+    new Promise<void>((done) => {
+      loaded.current.push(done);
+      setAsked((n) => n + 1);
+    });
 
   useEffect(() => {
     const abort = new AbortController();
@@ -92,7 +138,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
         const query = new URLSearchParams({ lat: String(point.lat), lng: String(point.lng), type });
         const res = await fetch(`/api/trucks?${query}`, { signal: abort.signal });
         if (!res.ok) throw new Error(String(res.status));
-        const found: { trucks: Truck[]; mine: MyTruck | null } = await res.json();
+        const found: { trucks: Truck[]; mine: MyTruck | null; order: CustomerOrder | null } = await res.json();
         setTrucks(found.trucks);
         setCounts((now) => {
           const next: Record<string, number> = type ? { ...now, [type]: 0 } : {};
@@ -100,12 +146,14 @@ export function Finder({ types }: { types: VehicleType[] }) {
           return next;
         });
         setMine(found.mine);
+        setOrder(found.order);
         // Keep the open card's distance current; a truck that left the list is no longer free.
         setSelected((open) => open && (found.trucks.find((t) => t.id === open.id) ?? open));
         setOffline(false);
       } catch {
         if (!abort.signal.aborted) setOffline(true);
       }
+      if (!abort.signal.aborted) for (const done of loaded.current.splice(0)) done();
     };
     load();
     const timer = setInterval(load, REFRESH_MS);
@@ -115,13 +163,13 @@ export function Finder({ types }: { types: VehicleType[] }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [point, type]);
+  }, [point, type, asked]);
 
   // Right after a type is chosen, the list still holds every type.
   const visible = trucks?.filter((t) => !type || t.vehicle_type === type) ?? null;
   const select = (id: string) => setSelected(visible?.find((t) => t.id === id) ?? null);
 
-  const size: Size = selected ? "fit" : view.name === "home" ? "home" : view.name === "type" && !tall ? "half" : "full";
+  const size: Size = selected || view.name === "point" ? "fit" : view.name === "home" ? "home" : view.name === "type" && !tall ? "half" : "full";
   const pull = (up: boolean) => {
     if (view.name === "type" && up !== tall) return up || tall ? setTall(up) : show(HOME);
     if (view.name === "type") return up ? undefined : show(HOME);
@@ -133,6 +181,30 @@ export function Finder({ types }: { types: VehicleType[] }) {
       {notice && <p className="notice">{notice}</p>}
       {offline && <p className="notice">Холболт тасарлаа. Дахин холбогдохыг оролдож байна.</p>}
     </>
+  );
+  const active = order && order.state !== "expired";
+  const orderCard = order && (
+    <OrderCard
+      key={order.id}
+      order={order}
+      typeName={typeName(order.vehicle_type)}
+      onChanged={reload}
+      onAgain={() => show({ name: "order", code: order.vehicle_type })}
+    />
+  );
+  const search = (which: Which, code?: string) => (
+    <Search
+      key={which}
+      which={which}
+      open={view.name === "search"}
+      place={which === "to" ? to : place}
+      near={point}
+      onOpen={() => view.name !== "search" && show({ name: "search", which })}
+      onClose={() => goBack(code)}
+      onPick={pick(which, code)}
+      onLocate={() => locate(true)}
+      onMap={() => (which === "to" || code ? pointAt(which, code) : show(HOME))}
+    />
   );
   const list = (
     <>
@@ -167,8 +239,8 @@ export function Finder({ types }: { types: VehicleType[] }) {
   return (
     <Sheet
       size={size}
-      view={selected?.id ?? (view.name === "type" ? view.code : view.name)}
-      onPull={selected || view.name === "search" ? null : pull}
+      view={selected?.id ?? (view.name === "type" ? view.code : view.name === "search" || view.name === "point" ? view.name + view.which : view.name)}
+      onPull={selected || ["search", "point", "order"].includes(view.name) ? null : pull}
       map={
         <>
           <Map
@@ -184,7 +256,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
           {ONLINE_DEMO && <p className="demo-mark">Туршилт: жолооч нар зохиомол</p>}
           <AccountButton />
           <div className="pin" aria-hidden="true">
-            <span>Ачаа энд</span>
+            <span>{view.name === "point" && view.which === "to" ? "Энд буулгана" : "Ачаа энд"}</span>
           </div>
           <button className="locate" onClick={() => locate(true)} aria-label="Миний байршил">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -201,21 +273,49 @@ export function Finder({ types }: { types: VehicleType[] }) {
           truck={selected}
           free={trucks?.some((t) => t.id === selected.id) ?? true}
           typeName={typeName(selected.vehicle_type)}
+          price={showPrice(estimate(types.find((t) => t.code === selected.vehicle_type)))}
+          to={to}
           pickup={point}
           place={place?.label}
           onClose={() => setSelected(null)}
         />
+      ) : view.name === "point" ? (
+        <>
+          <BackTitle
+            title={view.which === "to" ? "Хаана буулгах вэ?" : "Хаанаас ачих вэ?"}
+            detail="Газрын зургийг хөдөлгөж цэгээ тавина уу"
+            onBack={() => endPoint(view.which, view.code, false)}
+          />
+          <button className="primary" onClick={() => endPoint(view.which, view.code, true)}>
+            {view.which === "to" ? "Энд буулгана" : "Эндээс ачна"}
+          </button>
+        </>
+      ) : view.name === "order" ? (
+        <>
+          <BackTitle title={`Захиалга: ${typeName(view.code)}`} onBack={() => show({ name: "type", code: view.code })} />
+          <OrderForm
+            type={types.find((t) => t.code === view.code)!}
+            from={pickup}
+            to={to}
+            draft={draft}
+            onDraft={setDraft}
+            onEdit={(which) => show({ name: "search", which, code: view.code })}
+            onSent={async () => {
+              await reload();
+              setDraft(EMPTY);
+              setTo(null);
+              show(HOME);
+            }}
+          />
+        </>
       ) : view.name === "home" || view.name === "search" ? (
         <>
-          <Search
-            open={view.name === "search"}
-            place={place}
-            near={point}
-            onOpen={() => view.name !== "search" && show({ name: "search" })}
-            onClose={() => show(HOME)}
-            onPick={pick}
-            onLocate={() => locate(true)}
-          />
+          {/* Both fields keep their place in the tree, so the one tapped keeps the keyboard. */}
+          {view.name === "home" && orderCard}
+          <div className="islands">
+            {(view.name === "home" || view.which === "from") && search("from", view.name === "search" ? view.code : undefined)}
+            {(view.name === "home" || view.which === "to") && search("to", view.name === "search" ? view.code : undefined)}
+          </div>
           {view.name === "home" && (
             <>
               {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
@@ -247,6 +347,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
             onBack={() => show(HOME)}
           />
           {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
+          {active ? orderCard : <OrderOffer type={types.find((t) => t.code === type)!} onClick={() => show({ name: "order", code: type })} />}
           {alerts}
           {list}
         </>
@@ -322,6 +423,7 @@ function TypeTiles({ types, counts, onType, onAll }: { types: VehicleType[]; cou
           <TypePhoto code={t.code} />
           <strong>{t.name}</strong>
           <small className={counts?.[t.code] ? "some" : undefined}>{counts ? freeText(counts[t.code] ?? 0) : "…"}</small>
+          <small>{shortPrice(estimate(t)) || "Үнэ тохирно"}</small>
         </button>
       ))}
       <button className="all" onClick={onAll}>
@@ -350,6 +452,7 @@ function AllTypes({ types, counts, onType }: { types: VehicleType[]; counts: Rec
               <span className="who">
                 <strong>{t.name}</strong>
                 {t.description && <small className="wrap">{t.description}</small>}
+                {t.price_from !== null && <small>{showPrice(estimate(t))}</small>}
               </span>
               <span className={counts?.[t.code] ? "free-count" : "free-count none"}>{counts ? freeText(counts[t.code] ?? 0) : "…"}</span>
             </button>
@@ -530,6 +633,8 @@ function TruckDetail({
   truck,
   free,
   typeName,
+  price,
+  to,
   pickup,
   place,
   onClose,
@@ -537,6 +642,8 @@ function TruckDetail({
   truck: Truck;
   free: boolean;
   typeName: string;
+  price: string;
+  to: Place | null;
   pickup: Point;
   place?: string;
   onClose: () => void;
@@ -568,8 +675,8 @@ function TruckDetail({
     }
   };
 
-  const here = `https://maps.google.com/?q=${pickup.lat.toFixed(6)},${pickup.lng.toFixed(6)}`;
-  const sms = [`Ачаа авах газар: ${[place, here].filter(Boolean).join(", ")}`, note.trim()].filter(Boolean).join("\n");
+  const link = ({ lat, lng }: Point) => `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+  const sms = [`Ачаа авах газар: ${[place, link(pickup)].filter(Boolean).join(", ")}`, to && `Буулгах газар: ${[to.label, link(to.at)].filter(Boolean).join(", ")}`, note.trim()].filter(Boolean).join("\n");
 
   return (
     <div className="detail">
@@ -621,7 +728,9 @@ function TruckDetail({
             <PhoneIcon />
             {busy ? "Түр хүлээнэ үү…" : "Залгах"}
           </button>
-          <p className="hint">Үнэ, цагаа жолоочтой шууд ярьж тохирно.</p>
+          <p className="hint">
+            {price && <>Баримжаа үнэ {price}. </>}Үнэ, цагаа жолоочтой шууд ярьж тохирно.
+          </p>
         </>
       )}
     </div>

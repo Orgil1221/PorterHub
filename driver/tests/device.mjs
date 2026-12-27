@@ -59,6 +59,19 @@ await sleep(60_000);
 await truckNear(47.905, 106.95, 150);
 console.log('position still arrives with the app closed and the screen off');
 
+// A customer leaves an order nearby: the phone must say so with the screen off.
+const order = {
+  p_caller_hash: 'orderer', p_ip_hash: 'orderer', p_type: 'porter', p_from_lat: 47.905, p_from_lng: 106.95, p_from_label: 'Sansar',
+  p_to_lat: 47.87, p_to_lng: 106.82, p_to_label: 'Yarmag', p_distance_m: 14000, p_price_from: 150000, p_price_to: 200000,
+  p_helpers: 1, p_cargo: '', p_phone: '88112233',
+};
+assert.ifError((await admin.rpc('create_order', order)).error);
+for (let i = 0; !shell('dumpsys', 'notification', '--noredact').includes('Шинэ захиалга:'); i++) {
+  assert.ok(i < 40, 'no notification about the order');
+  await sleep(3000);
+}
+console.log('notification about the new order shown');
+
 // A customer called five minutes ago and the driver has not said how it went.
 const calledAt = new Date(Date.now() - 5 * 60_000).toISOString();
 const call = { driver_id: data.user.id, caller_hash: 'test', ip_hash: 'test', created_at: calledAt };
@@ -72,6 +85,14 @@ console.log('reminder about the call shown');
 shell('input', 'keyevent', 'KEYCODE_WAKEUP');
 shell('wm', 'dismiss-keyguard');
 shell('monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1');
+await find(/^Шинэ захиалга$/);
+picture('order');
+await tap(/^Авах$/);
+await find(/^8811-2233 руу залгах$/);
+picture('order-taken');
+assert.equal((await admin.rpc('customer_order', { p_caller_hash: 'orderer' })).data[0].state, 'held');
+await tap(/^Тохироогүй$/);
+console.log('order taken, and given back');
 await find(/Тохирсон уу\?/);
 picture('call-question');
 await tap(/^Чат$/);

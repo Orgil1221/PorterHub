@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, Pressable, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
+import { SEEN_AD } from '../lib/tracking';
 import type { Ad, Driver, VehicleType } from '../lib/types';
 import { colors, styles } from '../ui';
 import { AdsTab } from './AdsTab';
@@ -18,7 +20,6 @@ const TABS = [
 ] as const;
 
 const ADS_REFRESH_MS = 60_000;
-const SEEN_AD = 'last-seen-ad';
 
 type Props = { driver: Driver; types: VehicleType[]; reload: () => Promise<void>; onEdit: () => void };
 
@@ -67,6 +68,14 @@ export function MainScreen({ driver, types, reload, onEdit }: Props) {
     });
     return () => sub.remove();
   }, [tab]);
+
+  // Orders and calls are answered on the map tab; cargo ads have their own.
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener(({ notification }) =>
+      setTab(notification.request.content.data?.ads ? 'ads' : 'map'),
+    );
+    return () => sub.remove();
+  }, []);
 
   return (
     <View style={{ flex: 1 }}>

@@ -166,6 +166,43 @@ button.island-icon { pointer-events: auto; }
 .credits { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
 .credits a { color: inherit; }
 
+/* Orders */
+.islands { display: grid; gap: 10px; }
+.offer { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 16px; background: var(--ground); }
+.offer p { flex: 1; min-width: 0; line-height: 1.3; }
+.offer b, .offer small { display: block; }
+.offer small { color: var(--muted); font-size: 13px; }
+.offer .primary { flex: none; width: auto; min-height: 48px; padding: 10px 16px; font-size: 16px; }
+.stops { border-radius: 16px; background: var(--ground); }
+.stops button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px; text-align: left; }
+.stops button + button { border-top: 1px solid var(--line); }
+.stops i { flex: none; width: 14px; height: 14px; border: 4px solid var(--blue); border-radius: 50%; }
+.stops button + button i { border-color: var(--amber); border-radius: 4px; }
+.stops small { font-size: 13px; }
+.stops strong { font-size: 16px; }
+.stops .missing { color: var(--muted); font-weight: 500; }
+.change { flex: none; color: var(--blue); font-size: 14px; font-weight: 650; }
+fieldset { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; font-weight: 600; }
+.helpers { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 4px; margin: 6px 0; padding: 4px; border-radius: 16px; background: var(--ground); }
+.helpers button { min-height: 44px; border-radius: 12px; font-weight: 650; color: var(--muted); }
+.helpers [aria-pressed="true"] { background: var(--blue); color: #fff; }
+.order-form .hint { font-size: 14px; }
+.price { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 12px 14px; border-radius: 14px; background: var(--mint); }
+.price > span small { display: block; }
+.price strong { font-size: 19px; color: var(--free); }
+.price small { font-size: 14px; color: var(--muted); }
+.price > small { flex: 0 0 100%; }
+.order { padding: 14px; border-radius: 16px; background: var(--cream); }
+.order.held { background: var(--mint); }
+.order > * + * { margin-top: 6px; }
+.order h2 { font-size: 18px; }
+.order .trip { font-weight: 600; overflow-wrap: anywhere; }
+.order .trip-more { color: var(--muted); font-size: 14px; }
+.order .primary, .order .pair { margin-top: 12px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pair label { min-width: 0; margin: 0; }
+
 /* Truck types: the common ones on the first screen, all of them by size behind "Бүгд" */
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .tiles button {
@@ -176,6 +213,7 @@ button.island-icon { pointer-events: auto; }
 .tiles img, .grid-icon { width: 100%; max-width: 84px; height: 60px; object-fit: contain; }
 .tiles strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 1.3; }
 .tiles small { font-size: 12px; color: var(--muted); }
+.tiles small { white-space: nowrap; letter-spacing: -0.02em; }
 .tiles .some { color: var(--free); font-weight: 650; }
 @media (max-width: 359px) {
   .tiles { gap: 5px; margin-inline: -8px; }

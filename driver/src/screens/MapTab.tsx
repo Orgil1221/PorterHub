@@ -1,11 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { AppState, Image, Text, View } from 'react-native';
+import { AppState, Image, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { FleetMap } from '../FleetMap';
 import { explain, supabase } from '../lib/supabase';
 import { scheduleBusyReminder, sendCurrentPosition, startTracking, stopTracking } from '../lib/tracking';
 import { truckPhoto } from '../lib/trucks';
-import type { Call, Driver, FleetTruck, Status, VehicleType } from '../lib/types';
+import type { Call, Driver, FleetTruck, MyOrder, OpenOrder, Status, VehicleType } from '../lib/types';
 import { Brand, Button, Choice, colors, Field, Notice, styles } from '../ui';
+import { MyOrderCard, OpenOrderCard } from './OrderCards';
 
 const REFRESH_MS = 20_000;
 const ASK_ABOUT_CALLS_MS = 3 * 60 * 60 * 1000;
@@ -17,7 +18,7 @@ const STATUSES = [
 ] as const;
 
 const NOW: Record<Status, { title: string; text: string; ground: string; color: string }> = {
-  free: { title: 'Та сул байна', text: 'Ойрхон хэрэглэгчид танд залгаж болно.', ground: colors.mint, color: colors.free },
+  free: { title: 'Та сул байна', text: 'Захиалга ирвэл мэдэгдэнэ. Хэрэглэгч шууд залгаж ч болно.', ground: colors.mint, color: colors.free },
   busy: { title: 'Та ачаатай явж байна', text: 'Ажлаа дуусаад "Сул" болгоорой.', ground: colors.cream, color: '#8a4a00' },
   off: { title: 'Та амарч байна', text: 'Ажиллаж эхлэхдээ "Сул" дарна уу.', ground: colors.ground, color: colors.ink },
 };
@@ -29,22 +30,31 @@ type Props = { driver: Driver; types: VehicleType[]; reload: () => Promise<void>
 export function MapTab({ driver, types, reload }: Props) {
   const [fleet, setFleet] = useState<FleetTruck[]>([]);
   const [call, setCall] = useState<Call | null>(null);
+  const [orders, setOrders] = useState<OpenOrder[]>([]);
+  const [skipped, setSkipped] = useState<number[]>([]);
+  const [mine, setMine] = useState<MyOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { height } = useWindowDimensions();
 
   const refresh = useCallback(async () => {
-    const [trucks, calls] = await Promise.all([
+    const [trucks, calls, open, taken] = await Promise.all([
       supabase.rpc('fleet'),
       supabase
         .from('calls')
         .select('id, created_at')
         .is('answered_at', null)
+        .is('order_id', null) // those have a card of their own
         .gt('created_at', new Date(Date.now() - ASK_ABOUT_CALLS_MS).toISOString())
         .order('created_at', { ascending: false })
         .limit(1),
+      supabase.rpc('open_orders'),
+      supabase.rpc('my_order'),
     ]);
     if (trucks.data) setFleet(trucks.data);
     if (calls.data) setCall(calls.data[0] ?? null);
+    if (open.data) setOrders(open.data);
+    if (taken.data) setMine(taken.data[0] ?? null);
   }, []);
 
   useEffect(() => {
@@ -94,13 +104,22 @@ export function MapTab({ driver, types, reload }: Props) {
     }
   };
 
-  const answer = async (agreed: boolean, price: number | null) => {
-    if (!call) return;
-    const { error } = await supabase.rpc('answer_call', { p_call: call.id, p_agreed: agreed, p_price: price });
+  const answer = async (id: number, agreed: boolean, price: number | null) => {
+    setError('');
+    const { error } = await supabase.rpc('answer_call', { p_call: id, p_agreed: agreed, p_price: price });
     if (error) setError(explain(error));
     await Promise.all([reload(), refresh()]);
   };
 
+  const take = async (order: OpenOrder) => {
+    setError('');
+    const { error } = await supabase.rpc('take_order', { p_order: order.id });
+    if (error) setError(explain(error));
+    await refresh();
+  };
+
+  // While the driver is still agreeing on one order, others wait.
+  const offered = mine ? [] : orders.filter((o) => !skipped.includes(o.id));
   const others = fleet.filter((t) => t.id !== driver.id);
   const free = others.filter((t) => t.status === 'free').length;
   const now = NOW[driver.status];
@@ -112,8 +131,22 @@ export function MapTab({ driver, types, reload }: Props) {
         <View style={{ position: 'absolute', top: 12, left: 16, pointerEvents: 'none' }}><Brand /></View>
       </View>
       <View style={[styles.sheet, { padding: 16, gap: 12 }]}>
-        {call ? (
-          <CallQuestion key={call.id} call={call} onAnswer={answer} />
+        {mine ? (
+          <ScrollView style={{ flexGrow: 0, maxHeight: height * 0.62 }} keyboardShouldPersistTaps="handled">
+            <MyOrderCard key={mine.call_id} order={mine} onAnswer={(agreed, price) => answer(mine.call_id, agreed, price)} />
+          </ScrollView>
+        ) : offered.length ? (
+          <ScrollView style={{ flexGrow: 0, maxHeight: height * 0.5 }}>
+            <OpenOrderCard
+              key={offered[0].id}
+              order={offered[0]}
+              more={offered.length - 1}
+              onTake={() => take(offered[0])}
+              onSkip={() => setSkipped((ids) => [...ids, offered[0].id])}
+            />
+          </ScrollView>
+        ) : call ? (
+          <CallQuestion key={call.id} call={call} onAnswer={(agreed, price) => answer(call.id, agreed, price)} />
         ) : (
           <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundColor: now.ground }]}>
             <Image source={truckPhoto(driver.vehicle_type, driver.status === 'busy')} style={{ width: 84, height: 72 }} resizeMode="contain" />
@@ -125,10 +158,12 @@ export function MapTab({ driver, types, reload }: Props) {
         )}
         {error !== '' && <Notice>{error}</Notice>}
         <Choice options={STATUSES} value={driver.status} onChange={change} disabled={busy} />
-        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
-          <Count color={colors.green}>{free} жолооч сул</Count>
-          <Count color="#d97a00">{others.length - free} ачаатай</Count>
-        </View>
+        {!mine && (
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
+            <Count color={colors.green}>{free} жолооч сул</Count>
+            <Count color="#d97a00">{others.length - free} ачаатай</Count>
+          </View>
+        )}
       </View>
     </View>
   );

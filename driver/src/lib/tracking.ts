@@ -2,19 +2,78 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
+import { route, showPrice } from './orders';
 import { supabase } from './supabase';
+import type { Ad, OpenOrder } from './types';
 
 const TASK = 'share-location';
 const CHANNEL = 'calls';
 const BUSY_REMINDER = 'still-busy';
 const BUSY_REMINDER_SECONDS = 3 * 60 * 60;
 const LAST_REMINDER = 'last-reminded-call';
+const ORDERS_CHANNEL = 'orders';
+const TOLD_ORDERS = 'told-orders';
+const ADS_CHANNEL = 'ads';
+const TOLD_AD = 'last-told-ad';
+/** The newest cargo ad this driver has seen in the list. */
+export const SEEN_AD = 'last-seen-ad';
+const ASK_FOR_ADS_MS = 10 * 60_000; // ads are for later days, so there is no hurry
+let askedForAds = 0;
+
+// Android keeps quiet about a notification while the app is open, unless told otherwise. A new order is worth a sound.
+Notifications.setNotificationHandler({
+  handleNotification: async ({ request }) => {
+    const isOrder = Boolean(request.content.data?.order);
+    return { shouldShowBanner: isOrder, shouldShowList: isOrder, shouldPlaySound: isOrder, shouldSetBadge: false };
+  },
+});
 
 async function send({ coords }: Location.LocationObject) {
   const { data: call, error } = await supabase.rpc('update_location', { p_lat: coords.latitude, p_lng: coords.longitude });
   // Blocked or signed out elsewhere: stop following the driver. Other errors wait for the next position.
   if (error?.message === 'not_approved') await stopTracking();
   else if (call) await remind(String(call));
+  if (error) return;
+  await tellAboutOrders();
+  if (Date.now() - askedForAds > ASK_FOR_ADS_MS) await tellAboutAds();
+}
+
+/** The position is sent every half minute even with the screen off, so asking then needs no push service. */
+async function tellAboutOrders() {
+  const { data } = await supabase.rpc('open_orders');
+  const orders = data as OpenOrder[] | null;
+  if (!orders?.length) return;
+  const told: number[] = JSON.parse((await AsyncStorage.getItem(TOLD_ORDERS)) ?? '[]');
+  const fresh = orders.filter((o) => !told.includes(o.id));
+  if (!fresh.length) return;
+  await AsyncStorage.setItem(TOLD_ORDERS, JSON.stringify([...told, ...fresh.map((o) => o.id)].slice(-50)));
+  const [first] = fresh; // the nearest
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: fresh.length > 1 ? `${fresh.length} шинэ захиалга` : `Шинэ захиалга: ${showPrice(first)}`,
+      body: route(first),
+      data: { order: first.id },
+    },
+    trigger: { channelId: ORDERS_CHANNEL },
+  });
+}
+
+/** One notification for all the cargo ads posted since the last one. */
+async function tellAboutAds() {
+  askedForAds = Date.now();
+  const { data } = await supabase.rpc('open_ads');
+  const known = Math.max(Number(await AsyncStorage.getItem(TOLD_AD)), Number(await AsyncStorage.getItem(SEEN_AD)));
+  const fresh = ((data ?? []) as Ad[]).filter((a) => a.id > known);
+  if (!fresh.length) return;
+  await AsyncStorage.setItem(TOLD_AD, String(Math.max(...fresh.map((a) => a.id))));
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: fresh.length > 1 ? `Орон нутгийн ${fresh.length} шинэ зар` : 'Орон нутгийн шинэ зар',
+      body: [...new Set(fresh.map((a) => `${a.from_place} → ${a.to_place}`))].slice(0, 3).join(', '),
+      data: { ads: true },
+    },
+    trigger: { channelId: ADS_CHANNEL },
+  });
 }
 
 /** Without this, a driver who agreed a job by phone easily forgets to stop showing as free. */
@@ -22,7 +81,7 @@ async function remind(call: string) {
   if ((await AsyncStorage.getItem(LAST_REMINDER)) === call) return;
   await AsyncStorage.setItem(LAST_REMINDER, call);
   await Notifications.scheduleNotificationAsync({
-    content: { title: 'Ажилдаа тохирсон уу?', body: 'TeeverHub-аас хэрэглэгч залгасан. Хариултаа тэмдэглээрэй.' },
+    content: { title: 'Ажилдаа тохирсон уу?', body: 'Хэрэглэгчтэй тохирсон эсэхээ TeeverHub дээр тэмдэглээрэй.' },
     trigger: { channelId: CHANNEL },
   });
 }
@@ -51,6 +110,15 @@ export async function startTracking(): Promise<boolean> {
   await Notifications.setNotificationChannelAsync(CHANNEL, {
     name: 'Дуудлагын сануулга',
     importance: Notifications.AndroidImportance.HIGH,
+  });
+  await Notifications.setNotificationChannelAsync(ORDERS_CHANNEL, {
+    name: 'Шинэ захиалга',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 400, 200, 400],
+  });
+  await Notifications.setNotificationChannelAsync(ADS_CHANNEL, {
+    name: 'Орон нутгийн зар',
+    importance: Notifications.AndroidImportance.DEFAULT,
   });
   await Notifications.requestPermissionsAsync();
   if (await Location.hasStartedLocationUpdatesAsync(TASK)) return true;

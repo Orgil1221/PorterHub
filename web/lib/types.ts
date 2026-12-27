@@ -6,7 +6,15 @@ const DRAWN = ["porter", "bongo", "amjirgaa", "mayati", "kran", "tonn5", "samosv
 export const truckModel = (type: string) => (DRAWN.includes(type) ? type : "porter");
 
 /** Hidden types are no longer offered, but trucks registered with one still show its name. */
-export type VehicleType = { code: string; name: string; description: string; active: boolean };
+export type VehicleType = {
+  code: string;
+  name: string;
+  description: string;
+  active: boolean;
+  /** What one trip usually costs, in tugrik. Null where it is agreed with the driver. */
+  price_from: number | null;
+  price_to: number | null;
+};
 
 export type Truck = {
   id: string;
@@ -23,6 +31,22 @@ export type Truck = {
 
 /** The truck the customer agreed with, followed until the job ends. */
 export type MyTruck = Omit<Truck, "rating" | "ratings"> & { phone: string; plate: string };
+
+/** An order left for the drivers nearby: waiting, held by a driver who is about to call, or not taken in time. */
+export type CustomerOrder = {
+  id: number;
+  state: "open" | "held" | "expired";
+  vehicle_type: string;
+  from_label: string;
+  to_label: string;
+  distance_m: number;
+  price_from: number | null;
+  price_to: number | null;
+  helpers: number;
+  /** Free drivers who can see it now. */
+  drivers: number;
+  driver: { name: string; phone: string; plate: string; vehicle_model: string } | null;
+};
 
 export type Job = { id: number; name: string; vehicle_type: string };
 

@@ -1,4 +1,4 @@
-import type { Ad, Driver, FleetTruck, Message, Status } from './types';
+import type { Ad, Driver, FleetTruck, Message, MyOrder, OpenOrder, Status } from './types';
 
 // Stands in for the server so every screen can be seen without Supabase: EXPO_PUBLIC_DEMO=1.
 // Everything here is invented and is forgotten when the app restarts. Any phone number signs in with DEMO_CODE.
@@ -7,7 +7,8 @@ export const DEMO = process.env.EXPO_PUBLIC_DEMO === '1';
 const ME = '00000000-0000-4000-8000-000000000001';
 const CENTER = { lat: 47.9189, lng: 106.9176 };
 const APPROVAL_MS = 15_000;
-const CALL_AFTER_MS = 20_000;
+const ORDER_AFTER_MS = 10_000;
+const CALL_AFTER_MS = 60_000;
 const REMIND_AFTER_MS = 60_000;
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -31,6 +32,9 @@ let savedAt = 0;
 let position = CENTER;
 let freeSince = 0;
 let call: { id: number; created_at: string } | null = null;
+let offered: (OpenOrder & Omit<MyOrder, 'agreed'>) | null = null;
+let mine: MyOrder | null = null;
+let lastFree = 0; // each time on duty brings one order
 let lastId = 100;
 
 const others: FleetTruck[] = (
@@ -71,6 +75,27 @@ function setStatus(status: Status) {
   if (!me) return;
   me = { ...me, status };
   freeSince = status === 'free' ? Date.now() : 0;
+  if (status !== 'free') offered = null;
+  if (status !== 'busy' && mine?.agreed) mine = null;
+}
+
+const TRIP_PRICES: Record<string, [number, number]> = { porter: [100_000, 150_000], bongo: [100_000, 150_000], amjirgaa: [70_000, 80_000] };
+const HELPER_PRICE = 50_000;
+
+/** One order comes shortly after the driver goes on duty. */
+function openOrder() {
+  if (me && !offered && !mine && freeSince && freeSince !== lastFree && Date.now() - freeSince > ORDER_AFTER_MS) {
+    lastFree = freeSince;
+    const id = ++lastId;
+    const prices = TRIP_PRICES[me.vehicle_type];
+    offered = {
+      id, call_id: id, created_at: new Date().toISOString(), phone: '00000000', away_m: 1200, distance_m: 8400,
+      from_label: 'Сансарын үйлчилгээний төв', to_label: 'Яармаг, Нүхт', helpers: 1, cargo: 'Буйдан, хөргөгч, 10 хайрцаг. 5 давхар, лифттэй',
+      price_from: prices ? prices[0] + HELPER_PRICE : null, price_to: prices ? prices[1] + HELPER_PRICE : null,
+      from_lat: 47.9226, from_lng: 106.9391, to_lat: 47.8702, to_lng: 106.8203,
+    };
+  }
+  return offered;
 }
 
 /** One customer calls a little after the driver goes on duty. */
@@ -99,9 +124,19 @@ const functions: Record<string, (args: Args) => unknown> = {
     const open = currentCall();
     return open && Date.now() - Date.parse(open.created_at) > REMIND_AFTER_MS ? open.id : null;
   },
+  open_orders: () => (openOrder() ? [offered] : []),
+  take_order: () => {
+    if (offered) mine = { ...offered, agreed: false };
+    offered = null;
+    days[29].calls += 1;
+  },
+  my_order: () => (mine ? [mine] : []),
   answer_call: (a) => {
-    call = null;
-    freeSince = 0;
+    if (mine?.call_id === a.p_call) mine = a.p_agreed ? { ...mine!, agreed: true } : null;
+    else {
+      call = null;
+      freeSince = 0;
+    }
     if (!a.p_agreed) return;
     days[29].agreed += 1;
     days[29].income += a.p_price ?? 0;

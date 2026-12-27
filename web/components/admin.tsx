@@ -294,8 +294,8 @@ function TypeCard({ type, save }: { type?: VehicleType; save: (body: unknown) =>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const { name, description } = Object.fromEntries(new FormData(e.currentTarget));
-          save({ code: type?.code, name, description, active: type?.active ?? true });
+          const { name, description, price_from, price_to } = Object.fromEntries(new FormData(e.currentTarget));
+          save({ code: type?.code, name, description, price_from, price_to, active: type?.active ?? true });
         }}
       >
         <label>
@@ -306,6 +306,16 @@ function TypeCard({ type, save }: { type?: VehicleType; save: (body: unknown) =>
           Даац, хэмжээ
           <input name="description" defaultValue={type?.description} maxLength={80} placeholder="1 тонн хүртэл, тэвш 2.8 м" />
         </label>
+        <div className="pair">
+          <label>
+            Үнэ, доод (₮)
+            <input name="price_from" type="number" min={0} max={100000000} step={1} defaultValue={type?.price_from ?? ""} placeholder="Тохирно" />
+          </label>
+          <label>
+            Үнэ, дээд (₮)
+            <input name="price_to" type="number" min={0} max={100000000} step={1} defaultValue={type?.price_to ?? ""} placeholder="Тохирно" />
+          </label>
+        </div>
         <div className="actions">
           <button className={type ? "secondary" : "primary"}>{type ? "Хадгалах" : "Нэмэх"}</button>
           {type && (

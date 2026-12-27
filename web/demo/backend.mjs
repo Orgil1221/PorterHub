@@ -112,8 +112,20 @@ function drive(d) {
   }
 }
 
-/** Plays the drivers: they drive around, agree to calls, and finish jobs. */
+/** Plays the drivers: they drive around, take orders, agree to calls, and finish jobs. */
 async function play(db, drivers) {
+  // One look at the orders per driver is enough: whoever sees one that has waited a little takes it.
+  const waiting = await db.query(
+    `select distinct d.id from public.orders o join public.drivers d on d.vehicle_type = o.vehicle_type and d.status = 'free'
+      where public.order_is_open(o) and o.created_at < now() - make_interval(secs => $1)`,
+    [ANSWER_AFTER_S],
+  );
+  for (const { id } of waiting.rows) {
+    await asDriver(db, id, async (tx) => {
+      const seen = await tx.query("select id from public.open_orders() limit 1");
+      if (seen.rows[0]) await tx.query("select public.take_order($1)", [seen.rows[0].id]);
+    }).catch(() => {});
+  }
   const answered = await db.query(
     `select id, driver_id from public.calls where answered_at is null and created_at < now() - make_interval(secs => $1)`,
     [ANSWER_AFTER_S],

@@ -36,4 +36,29 @@ export type Ad = {
   phone: string | null;
 };
 
+/** An order this driver could take. The customer's phone comes with taking it. */
+export type OpenOrder = {
+  id: number;
+  created_at: string;
+  from_label: string;
+  to_label: string;
+  away_m: number;
+  distance_m: number;
+  price_from: number | null;
+  price_to: number | null;
+  helpers: number;
+  cargo: string;
+};
+
+/** The order this driver took: `agreed` is false until they have talked with the customer. */
+export type MyOrder = Omit<OpenOrder, 'id' | 'created_at' | 'away_m'> & {
+  call_id: number;
+  agreed: boolean;
+  phone: string;
+  from_lat: number;
+  from_lng: number;
+  to_lat: number;
+  to_lng: number;
+};
+
 export type Message = { id: number; driver_id: string; author_name: string; body: string; created_at: string };

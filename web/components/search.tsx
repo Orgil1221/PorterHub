@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import type { Point } from "./map-view";
 import type { Results } from "./hihi";
 
-const PROMPTS = ["Хаанаас зөөвөрлөх вэ?", "Хаанаас тээвэрлэх вэ?"];
+const PROMPTS = {
+  from: ["Хаанаас зөөвөрлөх вэ?", "Хаанаас тээвэрлэх вэ?"],
+  to: ["Хаашаа хүргэх вэ?"],
+};
+/** Shown for a point the customer put on the map, when it has no name. */
+export const ON_MAP = "Зураг дээрх цэг";
 const PROMPT_MS = 4000;
 const TYPING_MS = 300; // each question to HiHi counts, so wait for a pause in typing
 const SHORTEST = 2;
@@ -13,8 +18,9 @@ export type Place = { label: string; at: Point };
 type State = { text: string; results: Results | null; failed: boolean };
 const NOTHING: State = { text: "", results: null, failed: false };
 
-/** The search island. It is one field: tapping it opens the results below it, in the same sheet. */
+/** The search island, for where the cargo is or where it goes. It is one field: tapping it opens the results below it, in the same sheet. */
 export function Search({
+  which,
   open,
   place,
   near,
@@ -22,7 +28,9 @@ export function Search({
   onClose,
   onPick,
   onLocate,
+  onMap,
 }: {
+  which: "from" | "to";
   open: boolean;
   place: Place | null;
   near: Point;
@@ -30,6 +38,8 @@ export function Search({
   onClose: () => void;
   onPick: (place: Place | null) => void;
   onLocate: () => void;
+  /** The person would rather point at the place on the map. */
+  onMap: () => void;
 }) {
   const [text, setText] = useState("");
   const [state, setState] = useState(NOTHING);
@@ -125,7 +135,8 @@ export function Search({
         <span className="island-field">
           <input
             ref={input}
-            value={open ? text : (place?.label ?? "")}
+            autoFocus={open}
+            value={open ? text : (place ? place.label || ON_MAP : "")}
             onChange={(e) => setText(e.target.value)}
             onFocus={onOpen}
             onKeyDown={(e) => {
@@ -135,7 +146,7 @@ export function Search({
               if (places.length) setActive((a) => (e.key === "ArrowDown" ? (a + 1) % places.length : a <= 0 ? places.length - 1 : a - 1));
             }}
             role="combobox"
-            aria-label="Хаанаас тээвэрлэх вэ?"
+            aria-label={which === "from" ? "Хаанаас тээвэрлэх вэ?" : "Хаашаа хүргэх вэ?"}
             aria-expanded={open}
             aria-controls="found-places"
             aria-autocomplete="list"
@@ -146,7 +157,7 @@ export function Search({
             spellCheck={false}
             maxLength={100}
           />
-          {(open ? !text : !place) && <Prompt still={open} />}
+          {(open ? !text : !place) && <Prompt texts={PROMPTS[which]} still={open} />}
         </span>
         {(open ? text : place) && (
           <button
@@ -170,19 +181,29 @@ export function Search({
         <div className="found">
           {!ready && (
             <ul>
+              {which === "from" && (
+                <li>
+                  <Row
+                    icon="M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8"
+                    label="Миний байршил"
+                    detail="Одоо байгаа газраас ачина"
+                    onClick={() => {
+                      close();
+                      onLocate();
+                    }}
+                  />
+                </li>
+              )}
               <li>
                 <Row
-                  icon="M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8"
-                  label="Миний байршил"
-                  detail="Одоо байгаа газраас ачина"
+                  icon="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14"
+                  label="Газрын зураг дээр сонгох"
+                  detail="Зургийг хөдөлгөж цэгээ тавина"
                   onClick={() => {
-                    close();
-                    onLocate();
+                    finish();
+                    onMap();
                   }}
                 />
-              </li>
-              <li>
-                <Row icon="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14" label="Газрын зураг дээр сонгох" detail="Зургийг хөдөлгөж цэгээ тавина" onClick={close} />
               </li>
             </ul>
           )}
@@ -224,16 +245,16 @@ export function Search({
 }
 
 /** The two ways to ask the question take turns until someone starts typing. */
-function Prompt({ still }: { still: boolean }) {
+function Prompt({ texts, still }: { texts: string[]; still: boolean }) {
   const [n, setN] = useState(0);
   useEffect(() => {
-    if (still) return;
-    const timer = setInterval(() => setN((i) => (i + 1) % PROMPTS.length), PROMPT_MS);
+    if (still || texts.length < 2) return;
+    const timer = setInterval(() => setN((i) => (i + 1) % texts.length), PROMPT_MS);
     return () => clearInterval(timer);
-  }, [still]);
+  }, [texts, still]);
   return (
     <span className="prompt" key={n} aria-hidden="true">
-      {PROMPTS[n]}
+      {texts[n]}
     </span>
   );
 }
