@@ -1,5 +1,5 @@
 import { demoCancelOrder, demoOrder, DEMO_TYPES } from "@/lib/demo";
-import { estimate, MAX_HELPERS, roadMetres } from "@/lib/price";
+import { checkedMetres, estimate, MAX_HELPERS } from "@/lib/price";
 import { caller, db, dbFail, fail } from "@/lib/server";
 import { ONLINE_DEMO, type VehicleType } from "@/lib/types";
 
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   }
   if (!known?.active) return fail("bad_request", 400);
   const price = estimate(known, helpers);
-  const distance = roadMetres(from, to);
+  const distance = checkedMetres(body.distance, from, to);
 
   if (ONLINE_DEMO) {
     await demoOrder({ type, from, to, helpers, cargo, distance, ...price });

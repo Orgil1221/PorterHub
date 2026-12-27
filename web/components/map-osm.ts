@@ -1,6 +1,6 @@
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { ICON, GROUND, truckParts, type OpenMap } from "./map-view";
+import { FIT, FIT_ZOOM, ICON, GROUND, LINE, tripBox, truckParts, type OpenMap } from "./map-view";
 
 const TILES = process.env.NEXT_PUBLIC_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
@@ -16,6 +16,7 @@ export const openMap: OpenMap = (box, { place, zoom, onMove }) => {
     const { lat, lng } = map.getCenter();
     onMove({ lat, lng }, map.getZoom());
   });
+  const trip = L.layerGroup().addTo(map);
   let zooming = false;
   map.on("zoomstart", () => (zooming = true)).on("zoomend", () => (zooming = false));
   const resize = new ResizeObserver(() => map.invalidateSize());
@@ -39,6 +40,26 @@ export const openMap: OpenMap = (box, { place, zoom, onMove }) => {
         raise: (up) => void marker.setZIndexOffset(up ? 2000 : 0),
         remove: () => void marker.remove(),
       };
+    },
+    showTrip(next) {
+      trip.clearLayers();
+      if (!next) return;
+      if (next.path) {
+        L.polyline(next.path, { color: LINE.edge, weight: LINE.edgeWidth, interactive: false }).addTo(trip);
+        L.polyline(next.path, { color: LINE.color, weight: LINE.width, interactive: false }).addTo(trip);
+      }
+      for (const end of ["from", "to"] as const) {
+        const icon = L.divIcon({ className: `trip-end ${end}`, iconSize: [22, 22] });
+        L.marker(next[end], { icon, interactive: false, keyboard: false }).addTo(trip);
+      }
+    },
+    fit(next) {
+      map.fitBounds(L.latLngBounds(tripBox(next).map((p) => L.latLng(p))), {
+        paddingTopLeft: [FIT.left, FIT.top],
+        paddingBottomRight: [FIT.right, FIT.bottom],
+        maxZoom: FIT_ZOOM,
+        animate: false,
+      });
     },
     close() {
       resize.disconnect();

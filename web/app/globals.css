@@ -83,6 +83,9 @@ h2:focus { outline: none; }
   content: ""; position: absolute; left: 50%; bottom: 0; width: 3px; height: 17px; margin-left: -1.5px;
   background: var(--ink); border-radius: 0 0 2px 2px;
 }
+/* The ends of the trip on the map; the same marks as in .stops */
+.trip-end { box-sizing: border-box; width: 22px; height: 22px; border: 6px solid var(--blue); border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 8px #16203a66; pointer-events: none; }
+.trip-end.to { border-color: var(--amber); border-radius: 6px; }
 .locate {
   position: absolute; z-index: 2; right: 14px; bottom: 36px; width: 48px; height: 48px; border-radius: 50%;
   background: var(--paper); box-shadow: 0 2px 10px #16203a33; display: grid; place-items: center;
@@ -181,6 +184,8 @@ button.island-icon { pointer-events: auto; }
 .stops small { font-size: 13px; }
 .stops strong { font-size: 16px; }
 .stops .missing { color: var(--muted); font-weight: 500; }
+.stops p { display: flex; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); }
+.stops p b { color: var(--ink); }
 .change { flex: none; color: var(--blue); font-size: 14px; font-weight: 650; }
 fieldset { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; font-weight: 600; }

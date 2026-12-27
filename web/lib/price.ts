@@ -22,8 +22,12 @@ export const shortPrice = ({ price_from: from, price_to: to }: Range) =>
 // Streets are about this much longer than the straight line in Ulaanbaatar, measured on the routes in demo/routes.json.
 const DETOUR = 1.35;
 type Point = { lat: number; lng: number };
-export function roadMetres(a: Point, b: Point): number {
+export const roadMetres = (a: Point, b: Point) => Math.round((straight(a, b) * DETOUR) / 100) * 100;
+/** The length of the way the page found, if it can be true; otherwise the estimate. */
+export const checkedMetres = (found: unknown, a: Point, b: Point) =>
+  typeof found === "number" && Number.isInteger(found) && found > straight(a, b) - 500 && found < straight(a, b) * 4 + 5000 && found >= 0 ? found : roadMetres(a, b);
+function straight(a: Point, b: Point): number {
   const north = (b.lat - a.lat) * 111_320;
   const east = (b.lng - a.lng) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
-  return Math.round((Math.hypot(north, east) * DETOUR) / 100) * 100;
+  return Math.hypot(north, east);
 }

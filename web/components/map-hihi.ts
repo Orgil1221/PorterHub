@@ -1,7 +1,7 @@
-import { Map, Marker } from "@hihimn/maps";
+import { Map, Marker, Polyline } from "@hihimn/maps";
 import { truckModel } from "@/lib/types";
 import { setUpHihi } from "./hihi";
-import { ICON, GROUND, offset, truckParts, type OpenMap } from "./map-view";
+import { FIT, FIT_ZOOM, ICON, GROUND, LINE, offset, tripBox, truckParts, type OpenMap } from "./map-view";
 
 // The same place looks equally large one zoom step lower than on Leaflet, whose tiles are half the size.
 const ZOOM_STEP = 1;
@@ -51,6 +51,7 @@ export const openMap: OpenMap = (box, { place, zoom, onMove, onTilt, onFail }) =
     if (!closed) box.classList.toggle("slanted", pitch > SLANTED && [...fetched.values()].every((p) => p.complete));
   };
   map.on("move", slant);
+  let trip: { remove(): unknown }[] = [];
   let flatZoom: number | null = null; // where tilt() zoomed in from
 
   return {
@@ -59,8 +60,9 @@ export const openMap: OpenMap = (box, { place, zoom, onMove, onTilt, onFail }) =
       const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : TILT_MS;
       const now = map.getZoom();
       if (on) {
-        flatZoom = now < BUILDINGS_ZOOM ? now : null;
-        map.flyTo({ pitch: PITCH, zoom: Math.max(now, BUILDINGS_ZOOM), duration });
+        const near = trip.length ? now : Math.max(now, BUILDINGS_ZOOM); // a trip stays in view
+        flatZoom = now < near ? now : null;
+        map.flyTo({ pitch: PITCH, zoom: near, duration });
       } else {
         // Back to the earlier zoom, unless the visitor has chosen another one since.
         const back = flatZoom !== null && Math.abs(now - BUILDINGS_ZOOM) < 0.05 ? flatZoom : now;
@@ -104,6 +106,24 @@ export const openMap: OpenMap = (box, { place, zoom, onMove, onTilt, onFail }) =
         raise: (up) => void (outer.style.zIndex = up ? "1" : ""),
         remove: () => void marker.remove(),
       };
+    },
+    showTrip(next) {
+      for (const part of trip) part.remove();
+      trip = [];
+      if (!next) return;
+      if (next.path) {
+        trip.push(new Polyline({ path: next.path, color: LINE.edge, width: LINE.edgeWidth }).addTo(map));
+        trip.push(new Polyline({ path: next.path, color: LINE.color, width: LINE.width }).addTo(map));
+      }
+      for (const end of ["from", "to"] as const) {
+        const element = document.createElement("div");
+        element.className = `trip-end ${end}`;
+        trip.push(new Marker({ position: next[end], element, anchor: "center" }).addTo(map));
+      }
+    },
+    fit(next) {
+      const [sw, ne] = tripBox(next);
+      map.fitBounds([sw.lng, sw.lat, ne.lng, ne.lat], { padding: FIT, maxZoom: FIT_ZOOM - ZOOM_STEP, duration: 0 });
     },
     close() {
       closed = true;

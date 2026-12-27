@@ -65,6 +65,22 @@ export async function nameOf(at: Point): Promise<string> {
   return (await services.reverse({ lat: at.lat, lng: at.lng, lang: "mn" })).label;
 }
 
+const ways = new Map<string, { path: Point[]; metres: number }>(); // for this visit: HiHi counts every question
+
+/** The best way by car, or null where no road leads. */
+export async function findWay(from: Point, to: Point): Promise<{ path: Point[]; metres: number } | null> {
+  const key = [from.lat, from.lng, to.lat, to.lng].map((n) => n.toFixed(5)).join();
+  const known = ways.get(key);
+  if (known) return known;
+  setUpHihi();
+  const { routes } = await services.directions({ profile: "car", origin: { location: from }, destination: { location: to }, geometry: "geojson", steps: false });
+  const [best] = routes;
+  if (!best || typeof best.geometry === "string") return null;
+  const way = { path: best.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })), metres: Math.round(best.distanceM) };
+  ways.set(key, way);
+  return way;
+}
+
 /** A full address, such as "СБД 1-р хороо 15-р байр". */
 export async function findAddress(text: string, near: Point, session: string): Promise<Results> {
   setUpHihi();

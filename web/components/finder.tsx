@@ -1,14 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { NAME_KEY } from "@/lib/account";
-import { estimate, shortPrice, showPrice } from "@/lib/price";
+import { estimate, roadMetres, shortPrice, showPrice } from "@/lib/price";
 import { commonTypes, groupTypes } from "@/lib/fleet";
 import { ONLINE_DEMO, truckModel, type CustomerOrder, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
 import { Brand } from "./brand";
-import { offset, type Point } from "./map-view";
-import { EMPTY, OrderCard, OrderForm, OrderOffer, Stop, useName, type Draft } from "./order";
+import { offset, type Point, type Trip } from "./map-view";
+import { EMPTY, km, OrderCard, OrderForm, OrderOffer, Stop, useName, type Draft } from "./order";
 import { ON_MAP, Search, type Place } from "./search";
 
 const Map = dynamic(() => import("./map"), { ssr: false, loading: () => <div className="map" /> });
@@ -49,8 +49,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
   const [to, setTo] = useState<Place | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [order, setOrder] = useState<CustomerOrder | null>(null);
-  const [aim, setAim] = useState<Point | null>(null); // under the pin while it stands for the destination
-  const aiming = useRef(false);
+  const [aim, setAim] = useState<Point | null>(null); // under the pin while the customer points at a place
   const [asked, setAsked] = useState(0); // counts wishes to load at once
   const loaded = useRef<(() => void)[]>([]);
   const [moveTo, setMoveTo] = useState<Point | null>(null);
@@ -70,7 +69,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
     setTall(false);
   };
 
-  const locate = useCallback((asked: boolean, onFound?: () => void) => {
+  const locate = useCallback((asked: boolean, onFound?: (at: Point) => void) => {
     const failed = () => {
       if (asked) setNotice("Байршил тань олдсонгүй. Газрын зургийг хөдөлгөж цэгээ тавина уу.");
     };
@@ -78,8 +77,9 @@ export function Finder({ types }: { types: VehicleType[] }) {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         setNotice("");
-        setMoveTo({ lat: p.coords.latitude, lng: p.coords.longitude });
-        onFound?.();
+        const at = { lat: p.coords.latitude, lng: p.coords.longitude };
+        setMoveTo(at);
+        onFound?.(at);
       },
       failed,
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
@@ -88,8 +88,17 @@ export function Finder({ types }: { types: VehicleType[] }) {
 
   useEffect(() => locate(false), [locate]);
 
+  // What moving the map changes. Once both places are chosen it changes nothing: the map shows the trip, and can be looked around on.
+  const holds = view.name === "point" ? "aim" : chosen && to ? "nothing" : "pickup";
+  const holding = useRef<"aim" | "nothing" | "pickup">(holds);
+  // Before the map, which moves in an ordinary effect.
+  useLayoutEffect(() => {
+    holding.current = holds;
+  }, [holds]);
+
   const moved = useCallback((to: Point) => {
-    if (aiming.current) return setAim(to);
+    if (holding.current === "nothing") return;
+    if (holding.current === "aim") return setAim(to);
     // The map also reports when only its size changed.
     setPoint((now) => (metres(now, to) < 1 ? now : to));
     setPlace((now) => (now && metres(now.at, to) > 60 ? null : now));
@@ -102,31 +111,35 @@ export function Finder({ types }: { types: VehicleType[] }) {
     setNotice("");
     if (which === "to") {
       setTo(found);
+      if (pickup) setChosen(true);
       return goBack(code);
     }
     setPlace(found);
+    setPoint(found.at);
     setChosen(true);
     setMoveTo({ ...found.at });
     afterFrom(code);
   };
   const pointAt = (which: Which, code?: string) => {
-    if (which === "to") {
-      aiming.current = true;
-      setAim(point);
-      if (to) setMoveTo({ ...to.at });
-    }
+    const at = which === "to" && to ? to.at : point;
+    setAim(at);
+    setMoveTo({ ...at });
     show({ name: "point", which, code });
   };
-  /** Ends pointing at the destination: the pin stands for the pickup again. */
+  /** Ends pointing at a place: the pin stands for the pickup again. */
   const endPoint = (which: Which, code: string | undefined, keep: boolean) => {
-    if (which === "to") {
-      aiming.current = false;
-      if (keep && aim) setTo({ label: "", at: aim });
-      setMoveTo({ ...point });
-    } else if (keep) {
+    if (which === "from" && keep && aim) {
+      setPoint(aim);
+      setPlace((now) => (now && metres(now.at, aim) > 60 ? null : now));
       setChosen(true);
+      setMoveTo({ ...aim });
       return afterFrom(code);
     }
+    if (keep && aim) {
+      setTo({ label: "", at: aim });
+      if (pickup) setChosen(true);
+    }
+    setMoveTo({ ...point });
     goBack(code);
   };
   // Resizing alone shifts the middle by a metre or two.
@@ -134,6 +147,26 @@ export function Finder({ types }: { types: VehicleType[] }) {
     () => (chosen || metres(point, SUKHBAATAR_SQUARE) > 30 ? { label: place?.label ?? "", at: point } : null),
     [place, chosen, point],
   );
+  // The way between the two places.
+  const ends = useMemo(() => (chosen && to ? { from: point, to: to.at } : null), [chosen, point, to]);
+  const [way, setWay] = useState<{ ends: Trip; path: Point[] | null; metres: number } | null>(null);
+  useEffect(() => {
+    if (!ends) return;
+    let gone = false;
+    const { from, to } = ends;
+    const find = process.env.NEXT_PUBLIC_HIHI_KEY ? import("./hihi").then(({ findWay }) => findWay(from, to)) : Promise.resolve(null);
+    find
+      .catch((error) => {
+        console.warn(error);
+        return null;
+      })
+      .then((found) => !gone && setWay({ ends, ...(found ?? { path: null, metres: roadMetres(from, to) }) }));
+    return () => {
+      gone = true;
+    };
+  }, [ends]);
+  const found = way && way.ends === ends ? way : null;
+  const trip = useMemo<Trip | null>(() => (holds === "nothing" && ends ? { ...ends, path: found?.path } : null), [holds, ends, found]);
   const reload = () =>
     new Promise<void>((done) => {
       loaded.current.push(done);
@@ -211,7 +244,13 @@ export function Finder({ types }: { types: VehicleType[] }) {
       onOpen={() => view.name !== "search" && show({ name: "search", which })}
       onClose={() => goBack(code)}
       onPick={pick(which, code)}
-      onLocate={() => locate(true, () => setChosen(true))}
+      onLocate={() =>
+        locate(true, (at) => {
+          setPlace(null);
+          setPoint(at);
+          setChosen(true);
+        })
+      }
       onMap={() => pointAt(which, code)}
     />
   );
@@ -257,6 +296,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
             moveTo={moveTo}
             trucks={visible ?? []}
             mine={mine}
+            trip={trip}
             selected={selected?.id ?? null}
             onMove={moved}
             onSelect={select}
@@ -264,9 +304,11 @@ export function Finder({ types }: { types: VehicleType[] }) {
           <Brand />
           {ONLINE_DEMO && <p className="demo-mark">Туршилт: жолооч нар зохиомол</p>}
           <AccountButton />
-          <div className="pin" aria-hidden="true">
-            <span>{view.name === "point" && view.which === "to" ? "Энд буулгана" : "Ачаа энд"}</span>
-          </div>
+          {holds !== "nothing" && (
+            <div className="pin" aria-hidden="true">
+              <span>{view.name === "point" && view.which === "to" ? "Энд буулгана" : "Ачаа энд"}</span>
+            </div>
+          )}
           <button className="locate" onClick={() => locate(true)} aria-label="Миний байршил">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="4" />
@@ -306,6 +348,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
             type={types.find((t) => t.code === view.code)!}
             from={pickup}
             to={to}
+            distance={found?.metres ?? null}
             draft={draft}
             onDraft={setDraft}
             onEdit={(which) => show({ name: "search", which, code: view.code })}
@@ -313,6 +356,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
               await reload();
               setDraft(EMPTY);
               setTo(null);
+              setMoveTo({ ...point });
               setPlace(null);
               setChosen(false);
               show(HOME);
@@ -325,7 +369,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
           {/* One search bar: it asks for the start, then the destination. It keeps its place in the tree, so tapping it keeps the keyboard. */}
           <div className="islands">
             {chosen && (view.name === "home" || (view.which === "to" && !view.code)) && (
-              <Stops from={pickup!} to={view.name === "home" ? to : null} onEdit={(which) => show({ name: "search", which })} />
+              <Stops from={pickup!} to={view.name === "home" ? to : null} way={found} onEdit={(which) => show({ name: "search", which })} />
             )}
             {view.name === "search" ? search(view.which, view.code) : !chosen ? search("from") : !to && search("to")}
           </div>
@@ -370,13 +414,18 @@ export function Finder({ types }: { types: VehicleType[] }) {
 }
 
 /** The places chosen so far, each of which can be changed. */
-function Stops({ from, to, onEdit }: { from: Place; to: Place | null; onEdit: (which: Which) => void }) {
+function Stops({ from, to, way, onEdit }: { from: Place; to: Place | null; way: { path: Point[] | null; metres: number } | null; onEdit: (which: Which) => void }) {
   const fromName = useName(from);
   const toName = useName(to);
   return (
     <div className="stops">
       <Stop title="Хаанаас" name={fromName || ON_MAP} onClick={() => onEdit("from")} />
       {to && <Stop title="Хаашаа" name={toName || ON_MAP} onClick={() => onEdit("to")} />}
+      {to && (
+        <p>
+          {way && !way.path ? "Ойролцоогоор" : "Замын урт"} <b>{way ? km(way.metres) : "…"}</b>
+        </p>
+      )}
     </div>
   );
 }

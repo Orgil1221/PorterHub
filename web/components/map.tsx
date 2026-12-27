@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { MyTruck, Truck } from "@/lib/types";
-import { offset, type Look, type MapView, type Point, type TruckMarker } from "./map-view";
+import { offset, type Look, type MapView, type Point, type Trip, type TruckMarker } from "./map-view";
 
 export type { Point };
 
@@ -72,12 +72,13 @@ class MovingTruck {
   }
 }
 
-/** The pickup point is whatever sits under the fixed pin in the middle of the map. */
+/** The pickup point is whatever sits under the fixed pin in the middle of the map, until there is a trip to show. */
 export default function Map({
   start,
   moveTo,
   trucks,
   mine,
+  trip,
   selected,
   onMove,
   onSelect,
@@ -86,6 +87,7 @@ export default function Map({
   moveTo: Point | null;
   trucks: Truck[];
   mine: MyTruck | null;
+  trip: Trip | null;
   selected: string | null;
   onMove: (p: Point) => void;
   onSelect: (id: string) => void;
@@ -153,6 +155,27 @@ export default function Map({
     looking.current = { place: moveTo, zoom: 15 };
     live.current?.moveTo(moveTo, 15);
   }, [moveTo]);
+
+  // After the effect above, so that a trip wins over a single place.
+  useEffect(() => {
+    const view = live.current;
+    if (!view) return;
+    view.showTrip(trip);
+    if (!trip) return;
+    view.fit(trip);
+    // The sheet changes the size of the map; keep the trip in view until the visitor moves the map themselves.
+    const element = box.current!;
+    const resize = new ResizeObserver(() => view.fit(trip));
+    const leave = () => resize.disconnect();
+    resize.observe(element);
+    element.addEventListener("pointerdown", leave);
+    element.addEventListener("wheel", leave, { passive: true });
+    return () => {
+      leave();
+      element.removeEventListener("pointerdown", leave);
+      element.removeEventListener("wheel", leave);
+    };
+  }, [opened, trip]);
 
   useEffect(() => {
     const view = live.current;

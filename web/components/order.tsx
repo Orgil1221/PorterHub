@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { estimate, HELPER_PRICE, MAX_HELPERS, money, roadMetres, showPrice, type Range } from "@/lib/price";
+import { estimate, HELPER_PRICE, MAX_HELPERS, money, showPrice, type Range } from "@/lib/price";
 import { ONLINE_DEMO, type CustomerOrder, type VehicleType } from "@/lib/types";
 import type { Point } from "./map-view";
 import { ON_MAP, type Place } from "./search";
@@ -24,6 +24,7 @@ export function OrderForm({
   type,
   from,
   to,
+  distance,
   draft,
   onDraft,
   onEdit,
@@ -33,6 +34,8 @@ export function OrderForm({
   /** Null until the customer has shown where the cargo is. */
   from: Place | null;
   to: Place | null;
+  /** By road, in metres; null until it is known. */
+  distance: number | null;
   draft: Draft;
   onDraft: (draft: Draft) => void;
   onEdit: (which: "from" | "to") => void;
@@ -58,6 +61,7 @@ export function OrderForm({
           type: type.code,
           from: { ...from.at, label: fromName },
           to: { ...to.at, label: toName },
+          distance,
           helpers: draft.helpers,
           cargo: draft.cargo,
           phone,
@@ -122,7 +126,7 @@ export function OrderForm({
           />
         </span>
       </label>
-      <Price range={price} distance={from && to ? roadMetres(from.at, to.at) : null} />
+      <Price range={price} distance={distance} />
       {error && (
         <p className="notice" role="alert">
           {error}

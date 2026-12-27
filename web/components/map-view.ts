@@ -12,8 +12,29 @@ export type MapView = {
   /** True while the trucks must be left where they are. */
   busy(): boolean;
   addTruck(place: Point, type: string, name: string, onClick: () => void): TruckMarker;
+  /** Draws a trip in place of the one before; null takes it off. */
+  showTrip(trip: Trip | null): void;
+  /** Moves the map so that all of the trip is in view. */
+  fit(trip: Trip): void;
   close(): void;
 };
+
+/** From the pickup to the destination. `path` is the way by road; without it only the two ends are drawn, never a straight line. */
+export type Trip = { from: Point; to: Point; path?: Point[] | null };
+
+/** South-west and north-east corners around a trip. */
+export function tripBox({ from, to, path }: Trip): [Point, Point] {
+  const all = [from, to, ...(path ?? [])];
+  const [lats, lngs] = [all.map((p) => p.lat), all.map((p) => p.lng)];
+  return [
+    { lat: Math.min(...lats), lng: Math.min(...lngs) },
+    { lat: Math.max(...lats), lng: Math.max(...lngs) },
+  ];
+}
+export const LINE = { color: "#1d4fc4", edge: "#ffffff", width: 5, edgeWidth: 9 };
+/** Clear of the logo above, the buttons at the right and the sheet below. */
+export const FIT = { top: 112, right: 72, bottom: 52, left: 40 };
+export const FIT_ZOOM = 16; // Leaflet's
 
 export type Look = {
   /** Degrees clockwise from north that point up. */
