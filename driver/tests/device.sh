@@ -7,5 +7,5 @@ adb install -r driver/android/app/build/outputs/apk/release/app-release.apk
 status=0
 node driver/tests/device.mjs || status=$?
 echo "--- app log"
-adb logcat -d -v brief '*:S' ReactNativeJS:V AndroidRuntime:E | tail -60
+adb logcat -d -v brief '*:S' ReactNativeJS:V AndroidRuntime:E Watchdog:W lowmemorykiller:I | tail -90
 exit $status
