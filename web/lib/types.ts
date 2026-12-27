@@ -73,3 +73,21 @@ export type AdminSummary = {
   reports: number;
   messages: number;
 };
+
+/** A dated cargo ad, as everyone sees it: without the name and number of who posted it. */
+export type Ad = {
+  id: number;
+  from_place: string;
+  from_detail: string;
+  to_place: string;
+  to_detail: string;
+  load_date: string;
+  cargo: string;
+  vehicle_type: string | null;
+  price: number | null;
+};
+
+/** With how many drivers asked for the number. */
+export type MyAd = Ad & { state: "open" | "closed" | "removed" | "past"; calls: number };
+
+export type AdminAd = Ad & { name: string; phone: string; created_at: string; calls: number; reports: number };

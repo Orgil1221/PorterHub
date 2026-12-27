@@ -1,12 +1,12 @@
 // A stand-in for Supabase, for looking at the website without an account or Docker. Demo only:
 // a real PostgreSQL inside Node runs the real migrations, and this answers the requests the website makes.
 // Everything lives in memory, so each start is fresh. The driver app is not covered.
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { PGlite } from "@electric-sql/pglite";
 import { postgis } from "@electric-sql/pglite-postgis";
-import { ADMIN, DRIVERS, MESSAGES, REPORTS, SMS_CODE } from "./data.mjs";
+import { ADMIN, ADS, DRIVERS, MESSAGES, REPORTS, SMS_CODE } from "./data.mjs";
 
 const ANSWER_AFTER_S = 20; // a called driver "agrees" after this long
 const PLAY_MS = 5000;
@@ -86,6 +86,14 @@ async function fill(db) {
       await asDriver(db, drivers[r].id, (tx) => tx.query("select public.report_message($1)", [message.rows[0].id]));
     }
   }
+  for (const [i, a] of ADS.entries()) {
+    const phone = `976000001${String(i + 1).padStart(2, "0")}`;
+    const user = await db.query("insert into auth.users (phone, phone_confirmed_at) values ($1, now()) returning id", [phone]);
+    const ad = await db.query("select public.post_ad($1, $2, $3, $4, $5, $6, public.today_ub() + $7::integer, $8, $9, $10) as id", [
+      user.rows[0].id, a.name, a.from_place, a.from_detail, a.to_place, a.to_detail, a.days, a.cargo, a.vehicle_type, a.price,
+    ]);
+    if (i === 0) await asDriver(db, drivers[0].id, (tx) => tx.query("select public.call_ad($1)", [ad.rows[0].id]));
+  }
   return { drivers, adminId: admin.rows[0].id };
 }
 
@@ -109,6 +117,12 @@ async function play(db, drivers) {
   const answered = await db.query(
     `select id, driver_id from public.calls where answered_at is null and created_at < now() - make_interval(secs => $1)`,
     [ANSWER_AFTER_S],
+  );
+  // A driver asks for the number of a visitor's cargo ad a little after it is posted.
+  await db.query(
+    `insert into public.cargo_ad_calls (ad_id, driver_id) select a.id, $1 from public.cargo_ads a
+      where a.phone not like '+97600%' and a.created_at < now() - make_interval(secs => $2) on conflict do nothing`,
+    [drivers[0].id, ANSWER_AFTER_S],
   );
   for (const call of answered.rows) {
     await asDriver(db, call.driver_id, (tx) => tx.query("select public.answer_call($1, true, 60000)", [call.id])).catch(() => {});
@@ -221,7 +235,10 @@ export async function startBackend({ port, sites, secretKey }) {
     if (action === "verify") {
       const phone = String(body.phone).replace(/\D/g, "");
       if (!invited.has(phone) || body.token !== SMS_CODE) return [403, { error_code: "otp_expired", message: "Token has expired or is invalid" }];
-      if (!customers.has(phone)) customers.set(phone, { ...admin, id: randomUUID(), email: "", phone, user_metadata: invited.get(phone) });
+      if (!customers.has(phone)) {
+        const row = await db.query("insert into auth.users (phone, phone_confirmed_at) values ($1, now()) returning id", [phone]);
+        customers.set(phone, { ...admin, id: row.rows[0].id, email: "", phone, user_metadata: invited.get(phone) });
+      }
       invited.delete(phone);
       return [200, newSession(customers.get(phone))];
     }
@@ -250,6 +267,7 @@ export async function startBackend({ port, sites, secretKey }) {
     const customer = sessions.get(request.headers.authorization?.replace(/^Bearer /, ""))?.user;
     if (path === "rpc/delete_account" && customer?.phone) {
       customers.delete(customer.phone);
+      await db.query("delete from auth.users where id = $1", [customer.id]);
       for (const [token, session] of sessions) if (session.user === customer) sessions.delete(token);
       return [204];
     }

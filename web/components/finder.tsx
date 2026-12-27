@@ -221,6 +221,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
               {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
               {alerts}
               <TypeTiles types={types} counts={counts} onType={(code) => show({ name: "type", code })} onAll={() => show({ name: "all" })} />
+              <AdsLink />
               <RateJob typeName={typeName} />
               <div className="wide-only">
                 <h1 className="count-title">Танд ойрхон</h1>
@@ -256,9 +257,23 @@ export function Finder({ types }: { types: VehicleType[] }) {
 
 const Links = () => (
   <footer>
+    <a href="/zar">Ачааны зар</a>
     <a href="/jolooch">Жолооч болох</a>
     <a href="/nuutslal">Нууцлал</a>
   </footer>
+);
+
+/** To the cargo ads for trips out of the city on a later day. */
+const AdsLink = () => (
+  <a className="ads-link" href="/zar">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M9 15h6M13 13l2 2-2 2" />
+    </svg>
+    <span className="who">
+      <strong>Орон нутаг руу ачаа явуулах</strong>
+      <small>Өдрөө сонгоод зар оруулна</small>
+    </span>
+  </a>
 );
 
 function BackTitle({ title, detail, count, onBack }: { title: string; detail?: string; count?: number; onBack: () => void }) {

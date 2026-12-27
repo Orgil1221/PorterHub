@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac, randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
 
 let client: SupabaseClient | undefined;
@@ -52,20 +52,25 @@ export const fail = (error: string, status: number) => Response.json({ error }, 
 
 /** Maps errors raised on purpose by the database functions to a status; logs everything else. */
 export function dbFail(error: { message: string }): Response {
-  const known: Record<string, number> = { not_available: 409, rate_limited: 429, call_first: 403, job_not_found: 404 };
+  const known: Record<string, number> = { not_available: 409, rate_limited: 429, call_first: 403, job_not_found: 404, phone_not_verified: 403, too_many_ads: 429, bad_date: 400 };
   const status = known[error.message];
   if (status) return fail(error.message, status);
   console.error(error);
   return fail("server_error", 500);
 }
 
+/** The signed-in person who sent the request, if any. */
+export async function requestUser(request: Request): Promise<User | null> {
+  const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
+  if (!token) return null;
+  return (await db().auth.getUser(token)).data.user;
+}
+
 /** Returns an error response unless the request carries an admin's session. */
 export async function requireAdmin(request: Request): Promise<Response | null> {
-  const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
-  if (!token) return fail("unauthorized", 401);
-  const { data, error } = await db().auth.getUser(token);
-  if (error || !data.user) return fail("unauthorized", 401);
-  const admin = await db().from("admins").select("user_id").eq("user_id", data.user.id).maybeSingle();
+  const user = await requestUser(request);
+  if (!user) return fail("unauthorized", 401);
+  const admin = await db().from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
   if (admin.error) return dbFail(admin.error);
   return admin.data ? null : fail("forbidden", 403);
 }

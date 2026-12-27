@@ -161,6 +161,49 @@ do $$ begin
 end $$;
 set local role authenticated;
 
+-- Cargo ads: posted with a verified number, which a driver gets by calling; nobody else sees it.
+reset role;
+select pg_temp.fails_with($$select public.post_ad('00000000-0000-0000-0000-00000000000c', 'Test', 'Улаанбаатар', '', 'Дархан-Уул', '', public.today_ub(), 'Тавилга', null, null)$$, 'phone_not_verified');
+select pg_temp.fails_with($$select public.post_ad('00000000-0000-0000-0000-00000000000a', 'Bat', 'Улаанбаатар', '', 'Дархан-Уул', '', public.today_ub() - 1, 'Тавилга', null, null)$$, 'bad_date');
+select set_config('test.ad', public.post_ad('00000000-0000-0000-0000-00000000000a', 'Bat', 'Улаанбаатар', '', 'Дархан-Уул', 'Хонгор', public.today_ub() + 6, 'Тавилга', 'porter', 300000)::text, true);
+do $$ begin
+  for i in 1..4 loop
+    perform public.post_ad('00000000-0000-0000-0000-00000000000a', 'Bat', 'Улаанбаатар', '', 'Төв', '', public.today_ub(), 'Мод', null, null);
+  end loop;
+end $$;
+select pg_temp.fails_with($$select public.post_ad('00000000-0000-0000-0000-00000000000a', 'Bat', 'Улаанбаатар', '', 'Төв', '', public.today_ub(), 'Мод', null, null)$$, 'too_many_ads');
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
+do $$ begin assert (select count(*) from public.open_ads()) = 0, 'only approved drivers read ads in the app'; end $$;
+select pg_temp.fails_with(format('select public.call_ad(%s)', current_setting('test.ad')), 'not_approved');
+select pg_temp.fails_with($$select * from public.cargo_ads$$, 'permission denied');
+select pg_temp.fails_with($$select * from public.my_ads('00000000-0000-0000-0000-00000000000a')$$, 'permission denied');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  assert (select count(*) = 5 and count(phone) = 0 from public.open_ads()), 'no numbers before a call';
+  assert public.call_ad(current_setting('test.ad')::bigint) = '+97688000001', 'calling gives the number';
+  perform public.call_ad(current_setting('test.ad')::bigint);
+  assert (select count(phone) from public.open_ads()) = 1, 'and it stays';
+end $$;
+select public.report_ad(current_setting('test.ad')::bigint);
+reset role;
+do $$ begin
+  assert (select calls = 1 and state = 'open' from public.my_ads('00000000-0000-0000-0000-00000000000a') where id = current_setting('test.ad')::bigint), 'one driver called';
+  assert (select id = current_setting('test.ad')::bigint and reports = 1 from public.admin_ads() limit 1), 'reported ads come first';
+  perform public.close_ad('00000000-0000-0000-0000-00000000000b', current_setting('test.ad')::bigint);
+  assert (select count(*) from public.public_ads()) = 5, 'only the owner closes an ad';
+  perform public.close_ad('00000000-0000-0000-0000-00000000000a', current_setting('test.ad')::bigint);
+  assert (select count(*) from public.public_ads()) = 4, 'closed ads are hidden';
+  perform public.remove_ad((select max(id) from public.cargo_ads));
+  update public.cargo_ads set load_date = public.today_ub() - 31 where id = (select max(id) - 1 from public.cargo_ads);
+  assert (select count(*) from public.public_ads()) = 2, 'removed and past ads are hidden';
+  perform public.forget_ads();
+  assert (select count(*) from public.cargo_ads) = 4, 'old ads are deleted';
+end $$;
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select pg_temp.fails_with(format('select public.call_ad(%s)', current_setting('test.ad')), 'ad_closed');
+
 -- Editing the profile needs a new approval and drops the position.
 select public.save_profile('Dorj', 'bongo', 'Kia', '5678УБА', null, 'v1');
 do $$ begin assert (select (approval, status) = ('pending', 'off') from public.drivers), 'edits are reviewed'; end $$;
@@ -184,6 +227,7 @@ reset role;
 do $$ begin
   assert not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a'), 'user is gone';
   assert not exists (select 1 from public.calls where driver_id = '00000000-0000-0000-0000-00000000000a'), 'calls are gone';
+  assert not exists (select 1 from public.cargo_ads), 'ads are gone';
 end $$;
 
 rollback;

@@ -20,10 +20,11 @@ const ERRORS: Record<string, string> = {
   sms_send_failed: "SMS илгээж чадсангүй. Дугаараа шалгаад дахин оролдоно уу.",
 };
 const explain = (error: { code?: string }) => ERRORS[error.code ?? ""] ?? "Холбогдож чадсангүй. Дахин оролдоно уу.";
-const showPhone = (phone = "") => phone.replace(/^\+?976(\d{4})(\d{4})$/, "$1-$2");
-const nameOf = (user: User) => String(user.user_metadata?.name ?? "");
+export const showPhone = (phone = "") => phone.replace(/^\+?976(\d{4})(\d{4})$/, "$1-$2");
+export const nameOf = (user: User) => String(user.user_metadata?.name ?? "");
 
-export function Account() {
+/** Who is signed in here; undefined until known. */
+export function useAccount() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   useEffect(() => {
     if (ONLINE_DEMO) return;
@@ -35,7 +36,11 @@ export function Account() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
+  return user;
+}
 
+export function Account() {
+  const user = useAccount();
   if (ONLINE_DEMO)
     return (
       <main className="page account">
@@ -55,8 +60,9 @@ export function Account() {
   );
 }
 
-function SignIn() {
-  const [joining, setJoining] = useState(false);
+/** Asks for a phone number, then for the code sent to it. */
+export function SignIn({ join = false }: { join?: boolean }) {
+  const [joining, setJoining] = useState(join);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [sent, setSent] = useState(false);

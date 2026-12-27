@@ -1,4 +1,4 @@
-import type { Driver, FleetTruck, Message, Status } from './types';
+import type { Ad, Driver, FleetTruck, Message, Status } from './types';
 
 // Stands in for the server so every screen can be seen without Supabase: EXPO_PUBLIC_DEMO=1.
 // Everything here is invented and is forgotten when the app restarts. Any phone number signs in with DEMO_CODE.
@@ -47,6 +47,19 @@ let messages: Message[] = [
   { id: 2, driver_id: 'demo-0', author_name: 'Ганзориг', body: 'Нарны замд түгжрэлтэй байна, Энхтайваны гүүрээр яваарай.', created_at: ago(25) },
   { id: 1, driver_id: 'demo-3', author_name: 'Энхтуяа', body: 'Сайн байцгаана уу', created_at: ago(180) },
 ];
+
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ulaanbaatar' });
+let ads: Ad[] = (
+  [
+    [1, 'Дархан-Уул', 'Дархан сум', 'Баянгол, 3-р хороолол', 'Хөргөгч, угаалгын машин, 6 хайрцаг', 'Сараа', 'porter', 250_000],
+    [3, 'Өвөрхангай', 'Арвайхээр', '100 айл', 'Барилгын материал, 3 тонн орчим', 'Батбаяр', 'mayati', null],
+    [6, 'Хөвсгөл', 'Мөрөн', 'Баянзүрх, 13-р хороолол', 'Айлын нүүдэл: гэрийн тавилга, 1 тонн орчим', 'Оюунаа', 'bongo', 900_000],
+    [8, 'Дорнод', 'Чойбалсан', 'Нарантуул зах', 'Дэлгүүрийн бараа, 40 хайрцаг', 'Нараа', null, null],
+  ] as [number, string, string, string, string, string, string | null, number | null][]
+).map(([day, to_place, to_detail, from_detail, cargo, name, vehicle_type, price], i) => ({
+  id: i + 1, name, from_place: 'Улаанбаатар', from_detail, to_place, to_detail, load_date: inDays(day), cargo, vehicle_type, price,
+  created_at: ago(60 * (i + 1)), phone: null,
+}));
 
 const days = Array.from({ length: 30 }, (_, i) => {
   const calls = (i * 7) % 6;
@@ -108,6 +121,13 @@ const functions: Record<string, (args: Args) => unknown> = {
     };
   },
   report_message: () => null,
+  open_ads: () => ads,
+  call_ad: (a) => {
+    const phone = `+976000001${String(a.p_ad).padStart(2, '0')}`; // starts with 00, so it belongs to nobody
+    ads = ads.map((ad) => (ad.id === a.p_ad ? { ...ad, phone } : ad));
+    return phone;
+  },
+  report_ad: () => null,
   delete_account: () => { me = null; },
 };
 
