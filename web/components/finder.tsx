@@ -8,8 +8,8 @@ import { commonTypes, groupTypes } from "@/lib/fleet";
 import { ONLINE_DEMO, truckModel, type CustomerOrder, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
 import { Brand } from "./brand";
 import { offset, type Point } from "./map-view";
-import { EMPTY, OrderCard, OrderForm, OrderOffer, type Draft } from "./order";
-import { Search, type Place } from "./search";
+import { EMPTY, OrderCard, OrderForm, OrderOffer, Stop, useName, type Draft } from "./order";
+import { ON_MAP, Search, type Place } from "./search";
 
 const Map = dynamic(() => import("./map"), { ssr: false, loading: () => <div className="map" /> });
 
@@ -59,6 +59,8 @@ export function Finder({ types }: { types: VehicleType[] }) {
   const [mine, setMine] = useState<MyTruck | null>(null);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
+  // Nobody means the square where the map happens to open, unless they say so.
+  const [chosen, setChosen] = useState(false);
   const [selected, setSelected] = useState<Truck | null>(null);
 
   const type = view.name === "type" ? view.code : "";
@@ -68,7 +70,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
     setTall(false);
   };
 
-  const locate = useCallback((asked: boolean) => {
+  const locate = useCallback((asked: boolean, onFound?: () => void) => {
     const failed = () => {
       if (asked) setNotice("Байршил тань олдсонгүй. Газрын зургийг хөдөлгөж цэгээ тавина уу.");
     };
@@ -77,6 +79,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
       (p) => {
         setNotice("");
         setMoveTo({ lat: p.coords.latitude, lng: p.coords.longitude });
+        onFound?.();
       },
       failed,
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
@@ -93,13 +96,18 @@ export function Finder({ types }: { types: VehicleType[] }) {
   }, []);
 
   const goBack = (code?: string) => show(code ? { name: "order", code } : HOME);
-  const pick = (which: Which, code?: string) => (found: Place | null) => {
-    if (which === "to") setTo(found);
-    else setPlace(found);
-    if (!found) return;
+  /** Once the start is known, the same search bar asks for the destination, unless the order form is waiting. */
+  const afterFrom = (code?: string) => (code || to ? goBack(code) : show({ name: "search", which: "to" }));
+  const pick = (which: Which, code?: string) => (found: Place) => {
     setNotice("");
-    if (which === "from") setMoveTo({ ...found.at });
-    goBack(code);
+    if (which === "to") {
+      setTo(found);
+      return goBack(code);
+    }
+    setPlace(found);
+    setChosen(true);
+    setMoveTo({ ...found.at });
+    afterFrom(code);
   };
   const pointAt = (which: Which, code?: string) => {
     if (which === "to") {
@@ -115,13 +123,15 @@ export function Finder({ types }: { types: VehicleType[] }) {
       aiming.current = false;
       if (keep && aim) setTo({ label: "", at: aim });
       setMoveTo({ ...point });
-    } else if (keep) setChosen(true);
+    } else if (keep) {
+      setChosen(true);
+      return afterFrom(code);
+    }
     goBack(code);
   };
-  // Nobody means the square where the map happens to open, unless they say so. Resizing alone shifts the middle by a metre or two.
-  const [chosen, setChosen] = useState(false);
+  // Resizing alone shifts the middle by a metre or two.
   const pickup = useMemo<Place | null>(
-    () => (place || chosen || metres(point, SUKHBAATAR_SQUARE) > 30 ? { label: place?.label ?? "", at: point } : null),
+    () => (chosen || metres(point, SUKHBAATAR_SQUARE) > 30 ? { label: place?.label ?? "", at: point } : null),
     [place, chosen, point],
   );
   const reload = () =>
@@ -197,13 +207,12 @@ export function Finder({ types }: { types: VehicleType[] }) {
       key={which}
       which={which}
       open={view.name === "search"}
-      place={which === "to" ? to : place}
       near={point}
       onOpen={() => view.name !== "search" && show({ name: "search", which })}
       onClose={() => goBack(code)}
       onPick={pick(which, code)}
-      onLocate={() => locate(true)}
-      onMap={() => (which === "to" || code ? pointAt(which, code) : show(HOME))}
+      onLocate={() => locate(true, () => setChosen(true))}
+      onMap={() => pointAt(which, code)}
     />
   );
   const list = (
@@ -304,17 +313,21 @@ export function Finder({ types }: { types: VehicleType[] }) {
               await reload();
               setDraft(EMPTY);
               setTo(null);
+              setPlace(null);
+              setChosen(false);
               show(HOME);
             }}
           />
         </>
       ) : view.name === "home" || view.name === "search" ? (
         <>
-          {/* Both fields keep their place in the tree, so the one tapped keeps the keyboard. */}
           {view.name === "home" && orderCard}
+          {/* One search bar: it asks for the start, then the destination. It keeps its place in the tree, so tapping it keeps the keyboard. */}
           <div className="islands">
-            {(view.name === "home" || view.which === "from") && search("from", view.name === "search" ? view.code : undefined)}
-            {(view.name === "home" || view.which === "to") && search("to", view.name === "search" ? view.code : undefined)}
+            {chosen && (view.name === "home" || (view.which === "to" && !view.code)) && (
+              <Stops from={pickup!} to={view.name === "home" ? to : null} onEdit={(which) => show({ name: "search", which })} />
+            )}
+            {view.name === "search" ? search(view.which, view.code) : !chosen ? search("from") : !to && search("to")}
           </div>
           {view.name === "home" && (
             <>
@@ -353,6 +366,18 @@ export function Finder({ types }: { types: VehicleType[] }) {
         </>
       )}
     </Sheet>
+  );
+}
+
+/** The places chosen so far, each of which can be changed. */
+function Stops({ from, to, onEdit }: { from: Place; to: Place | null; onEdit: (which: Which) => void }) {
+  const fromName = useName(from);
+  const toName = useName(to);
+  return (
+    <div className="stops">
+      <Stop title="Хаанаас" name={fromName || ON_MAP} onClick={() => onEdit("from")} />
+      {to && <Stop title="Хаашаа" name={toName || ON_MAP} onClick={() => onEdit("to")} />}
+    </div>
   );
 }
 

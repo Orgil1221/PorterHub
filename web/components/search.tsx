@@ -18,11 +18,10 @@ export type Place = { label: string; at: Point };
 type State = { text: string; results: Results | null; failed: boolean };
 const NOTHING: State = { text: "", results: null, failed: false };
 
-/** The search island, for where the cargo is or where it goes. It is one field: tapping it opens the results below it, in the same sheet. */
+/** The search island. It asks where the cargo is, or where it goes. It is one field: tapping it opens the results below it, in the same sheet. */
 export function Search({
   which,
   open,
-  place,
   near,
   onOpen,
   onClose,
@@ -32,11 +31,10 @@ export function Search({
 }: {
   which: "from" | "to";
   open: boolean;
-  place: Place | null;
   near: Point;
   onOpen: () => void;
   onClose: () => void;
-  onPick: (place: Place | null) => void;
+  onPick: (place: Place) => void;
   onLocate: () => void;
   /** The person would rather point at the place on the map. */
   onMap: () => void;
@@ -136,7 +134,7 @@ export function Search({
           <input
             ref={input}
             autoFocus={open}
-            value={open ? text : (place ? place.label || ON_MAP : "")}
+            value={text}
             onChange={(e) => setText(e.target.value)}
             onFocus={onOpen}
             onKeyDown={(e) => {
@@ -157,15 +155,14 @@ export function Search({
             spellCheck={false}
             maxLength={100}
           />
-          {(open ? !text : !place) && <Prompt texts={PROMPTS[which]} still={open} />}
+          {!text && <Prompt texts={PROMPTS[which]} still={open} />}
         </span>
-        {(open ? text : place) && (
+        {text && (
           <button
             type="button"
             className="island-icon"
             aria-label="Арилгах"
             onClick={() => {
-              if (!open) return onPick(null);
               setText("");
               input.current?.focus();
             }}

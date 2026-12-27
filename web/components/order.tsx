@@ -137,7 +137,7 @@ export function OrderForm({
 }
 
 /** The name of a point the customer put on the map, where HiHi's map knows one. */
-function useName(place: Place | null): string {
+export function useName(place: Place | null): string {
   const [found, setFound] = useState<{ at: Point; name: string } | null>(null);
   const at = place?.at;
   const label = place?.label;
@@ -155,7 +155,7 @@ function useName(place: Place | null): string {
   return label || (found && found.at === at ? found.name : "");
 }
 
-function Stop({ title, name, ask, onClick }: { title: string; name: string | null; ask: string; onClick: () => void }) {
+export function Stop({ title, name, ask, onClick }: { title: string; name: string | null; ask?: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}>
       <i aria-hidden="true" />
