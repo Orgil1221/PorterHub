@@ -47,7 +47,10 @@ export function loadSheet(name: string) {
   if (!sheet) {
     sheet = Promise.all(
       SHEETS[name].map(async (file) => {
-        const asset = await Asset.fromModule(file).downloadAsync();
+        const asset = Asset.fromModule(file);
+        // In the installed app a picture is a resource with a bare name. Expo calls that downloaded, but it is no file yet.
+        if (!asset.localUri?.includes(':')) asset.downloaded = false;
+        await asset.downloadAsync();
         return `data:image/webp;base64,${await new File(asset.localUri!).base64()}`;
       }),
     );
