@@ -27,6 +27,16 @@ export const DRIVERS = [
   D("Баярсайхан", "shlanz", "", "1212УБШ", { ratings: [5] }),
 ];
 
+// Cargo ads: days from today, then the loading details.
+const A = (days, to_place, to_detail, cargo, name, more = {}) => ({ days, from_place: "Улаанбаатар", from_detail: "", to_place, to_detail, cargo, name, vehicle_type: null, price: null, ...more });
+export const ADS = [
+  A(1, "Дархан-Уул", "Дархан сум", "Хөргөгч, угаалгын машин, 6 хайрцаг", "Сараа", { from_detail: "Баянгол, 3-р хороолол", vehicle_type: "porter", price: 250000 }),
+  A(3, "Өвөрхангай", "Арвайхээр", "Барилгын материал, 3 тонн орчим", "Батбаяр", { from_detail: "100 айл", vehicle_type: "mayati" }),
+  A(6, "Хөвсгөл", "Мөрөн", "Айлын нүүдэл: гэрийн тавилга, 1 тонн орчим", "Оюунаа", { from_detail: "Баянзүрх, 13-р хороолол", vehicle_type: "bongo", price: 900000 }),
+  A(8, "Дорнод", "Чойбалсан", "Дэлгүүрийн бараа, 40 хайрцаг", "Нараа", { from_detail: "Нарантуул зах" }),
+  { ...A(9, "Улаанбаатар", "Сонгинохайрхан", "Ноос, 2 тонн", "Дамдин", { vehicle_type: "mayati", price: 700000 }), from_place: "Төв", from_detail: "Лүн сум" },
+];
+
 export const REPORTS = [[7, "Тохирсон цагаасаа хоёр цаг хоцорсон."]];
 export const MESSAGES = [
   [0, "Сайн байна уу, өнөөдөр Нарантуул орчимд ачаа их байна."],

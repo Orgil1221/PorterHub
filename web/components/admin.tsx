@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/browser";
-import type { AdminDriver, AdminMessage, AdminReport, AdminSummary, Approval, VehicleType } from "@/lib/types";
+import { dayText, detailText, priceText, routeText } from "@/lib/ads";
+import type { AdminAd, AdminDriver, AdminMessage, AdminReport, AdminSummary, Approval, VehicleType } from "@/lib/types";
 
-type Tab = Approval | "reports" | "messages" | "types";
+type Tab = Approval | "ads" | "reports" | "messages" | "types";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "pending", label: "Шалгах" },
   { key: "approved", label: "Зөвшөөрсөн" },
   { key: "rejected", label: "Татгалзсан" },
   { key: "blocked", label: "Хаасан" },
+  { key: "ads", label: "Ачааны зар" },
   { key: "reports", label: "Гомдол" },
   { key: "messages", label: "Чатын гомдол" },
   { key: "types", label: "Машины төрөл" },
@@ -80,6 +82,7 @@ function Dashboard() {
   const [drivers, setDrivers] = useState<AdminDriver[] | null>(null);
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [messages, setMessages] = useState<AdminMessage[] | null>(null);
+  const [ads, setAds] = useState<AdminAd[] | null>(null);
   const [types, setTypes] = useState<VehicleType[] | null>(null);
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [error, setError] = useState("");
@@ -90,6 +93,7 @@ function Dashboard() {
       setSummary(totals);
       setTypes(allTypes);
       if (tab === "reports") setReports(await api<AdminReport[]>("reports"));
+      else if (tab === "ads") setAds(await api<AdminAd[]>("ads"));
       else if (tab === "messages") setMessages(await api<AdminMessage[]>("messages"));
       else if (tab !== "types") setDrivers(await api<AdminDriver[]>(`drivers?approval=${tab}`));
       setError("");
@@ -104,6 +108,7 @@ function Dashboard() {
     setDrivers(null);
     setReports(null);
     setMessages(null);
+    setAds(null);
     load();
   }, [load]);
 
@@ -118,7 +123,7 @@ function Dashboard() {
   const setApproval = (driver: string, approval: Approval, note?: string) => act("drivers", { driver, approval, note });
   const waiting: Partial<Record<Tab, number>> = { pending: summary?.pending, reports: summary?.reports, messages: summary?.messages };
 
-  const list = { reports, messages, types }[tab as string] ?? drivers;
+  const list = { reports, messages, ads, types }[tab as string] ?? drivers;
   const typeName = (code: string) => types?.find((t) => t.code === code)?.name ?? code;
   return (
     <main className="page wide">
@@ -150,7 +155,8 @@ function Dashboard() {
       {list?.length === 0 && <p className="empty">Одоогоор хоосон байна.</p>}
 
       <ul className="cards">
-        {drivers?.map((d) => (
+        {/* An answer for the tab left a moment ago may still arrive. */}
+        {drivers?.filter((d) => d.approval === tab).map((d) => (
           <li key={d.id}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {d.photo ? <a href={d.photo} target="_blank" rel="noreferrer"><img src={d.photo} alt={`${d.name}: машины зураг`} /></a> : <p className="notice">Зураггүй</p>}
@@ -214,6 +220,28 @@ function Dashboard() {
                   Жолоочийг хаах
                 </button>
               )}
+            </div>
+          </li>
+        ))}
+        {ads?.map((a) => (
+          <li key={a.id}>
+            <h2>{routeText(a)}</h2>
+            {detailText(a) && <p>{detailText(a)}</p>}
+            <p>
+              <b>{dayText(a.load_date)}</b>, {a.vehicle_type ? typeName(a.vehicle_type) : "машин хамаагүй"}, {priceText(a.price)}
+            </p>
+            <blockquote>{a.cargo}</blockquote>
+            <p>
+              {a.name}, <a href={`tel:${a.phone}`}>{a.phone}</a>
+            </p>
+            <p>
+              Оруулсан {date(a.created_at)}, {a.calls} жолооч дугаарыг авсан
+            </p>
+            {a.reports > 0 && <p className="notice">{a.reports} жолооч гомдол гаргасан</p>}
+            <div className="actions">
+              <button className="danger" onClick={() => act("ads", { ad: a.id })}>
+                Зарыг буулгах
+              </button>
             </div>
           </li>
         ))}

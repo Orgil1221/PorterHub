@@ -2,9 +2,10 @@
 // Drivers are invented and have no phone number. Nothing is stored but a cookie with the visitor's own pretend job.
 import "server-only";
 import { cookies } from "next/headers";
-import { DRIVERS } from "@/demo/data.mjs";
+import { ADS, DRIVERS } from "@/demo/data.mjs";
 import ROUTES from "@/demo/routes.json";
-import type { CustomerOrder, Job, MyTruck, Truck, VehicleType } from "./types";
+import { dayFromNow } from "./ads";
+import type { Ad, CustomerOrder, Job, MyTruck, Truck, VehicleType } from "./types";
 
 const ANSWER_AFTER_S = 20; // a called driver "agrees" after this long
 const JOB_LASTS_S = 200; // and is free again this long after the call
@@ -78,6 +79,9 @@ export async function demoTrucks(lat: number, lng: number, type: string | null):
     order: await order(),
   };
 }
+
+export const demoAds = (): Ad[] =>
+  (ADS as (Omit<Ad, "id" | "load_date"> & { days: number; name: string })[]).map(({ days, name: _, ...ad }, id) => ({ ...ad, id, load_date: dayFromNow(days) }));
 
 /** A pretend call: there is no number to give. */
 export async function demoCall(id: string): Promise<boolean> {
