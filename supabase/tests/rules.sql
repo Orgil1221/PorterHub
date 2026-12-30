@@ -375,15 +375,15 @@ do $$ begin assert (select verified from public.nearby_trucks(47.9185, 106.9176)
 set local role authenticated;
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select pg_temp.fails_with($$select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', '00000000-0000-0000-0000-00000000000a/2.jpg')$$, 'already_verified');
-select public.save_profile('Bat', 'porter', 'Kia', '1234 уба', null, 'v1');
+select public.save_profile('Bat', 'bongo', 'Kia', '1234 уба', null, 'v1');
 do $$ begin assert (select state from public.driver_documents) = 'verified', 'the model is only a description'; end $$;
-select public.save_profile('Bat', 'porter', 'Kia', '9999УБА', null, 'v1');
+select public.save_profile('Bat', 'bongo', 'Kia', '9999УБА', null, 'v1');
 do $$ begin assert (select state = 'rejected' and note <> '' from public.driver_documents), 'another plate needs another check'; end $$;
 select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', '00000000-0000-0000-0000-00000000000a/2.jpg');
 reset role;
 select set_config('test.seen', (select submitted_at::text from public.driver_documents), true);
 set local role authenticated;
-select public.save_profile('Baatar', 'porter', 'Kia', '9999УБА', null, 'v1');
+select public.save_profile('Baatar', 'bongo', 'Kia', '9999УБА', null, 'v1');
 set local role service_role;
 select pg_temp.fails_with($$select public.review_documents('00000000-0000-0000-0000-00000000000a', current_setting('test.seen')::timestamptz, true)$$, 'documents_changed');
 select pg_temp.review(false, ' Бүдэг байна ');
