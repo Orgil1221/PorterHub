@@ -1,4 +1,4 @@
-import { truckModel } from "@/lib/types";
+import { truckPicture } from "@/lib/types";
 
 export type Point = { lat: number; lng: number };
 
@@ -76,4 +76,4 @@ export const ICON = 76;
 export const GROUND = 0.56;
 
 export const truckParts = (type: string) =>
-  `<span class="spot"></span><span class="truck3d" style="--flat:url(/trucks/${truckModel(type)}.webp);--tilted:url(/trucks/${truckModel(type)}-3d.webp)"></span>`;
+  `<span class="spot"></span><span class="truck3d" style="--flat:url(${truckPicture(type, "")});--tilted:url(${truckPicture(type, "-3d")})"></span>`;
