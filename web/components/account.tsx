@@ -293,7 +293,12 @@ function Profile({ user }: { user: User }) {
           className="danger"
           disabled={busy}
           onClick={async () => {
-            if (await run(() => supabase().rpc("delete_account"), "")) await supabase().auth.signOut({ scope: "local" });
+            if (!(await run(() => supabase().rpc("delete_account"), ""))) return;
+            // A driver's truck photos are files, which the database cannot delete with the account.
+            const photos = supabase().storage.from("truck-photos");
+            const { data } = await photos.list(user.id);
+            if (data?.length) await photos.remove(data.map((f) => `${user.id}/${f.name}`));
+            await supabase().auth.signOut({ scope: "local" });
           }}
         >
           Бүрмөсөн устгах
