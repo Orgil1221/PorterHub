@@ -57,7 +57,7 @@ async function fill(db) {
     const driver = { ...d, id: user.rows[0].id, route, at, lat: route[at][0], lng: route[at][1], speed: 7 + (i % 4) };
     drivers.push(driver);
     await asDriver(db, driver.id, (tx) =>
-      tx.query("select public.save_profile($1, $2, $3, $4, $5, 'demo')", [d.name, d.type, d.model, d.plate, `${driver.id}/${d.type}-photo.webp`]),
+      tx.query("select public.save_profile($1, $2, $3, $4, $5, 'demo', $6, $7)", [d.name, d.type, d.model, d.plate, `${driver.id}/${d.type}-photo.webp`, d.body ?? null, d.insured ?? null]),
     );
     const approval = d.approval ?? "approved";
     if (approval !== "pending") {

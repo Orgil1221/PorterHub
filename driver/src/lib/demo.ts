@@ -26,7 +26,7 @@ const types = [
 
 let me: Driver | null = {
   id: ME, name: 'Туршилт Бат', phone: '+97699112233', vehicle_type: 'porter', vehicle_model: 'Hyundai Porter 2, 1 тонн',
-  plate: '1234УБА', photo_path: null, approval: 'approved', review_note: null, status: 'off',
+  plate: '1234УБА', body: 'box', insured: true, photo_path: null, approval: 'approved', review_note: null, status: 'off',
 };
 let savedAt = 0;
 let position = CENTER;
@@ -152,7 +152,7 @@ const functions: Record<string, (args: Args) => unknown> = {
     savedAt = Date.now();
     me = {
       id: ME, name: a.p_name, phone: '+97699112233', vehicle_type: a.p_vehicle_type, vehicle_model: a.p_vehicle_model,
-      plate: String(a.p_plate).replace(/\s/g, '').toUpperCase(), photo_path: null, approval: 'pending', review_note: null, status: 'off',
+      plate: String(a.p_plate).replace(/\s/g, '').toUpperCase(), body: a.p_body, insured: a.p_insured, photo_path: null, approval: 'pending', review_note: null, status: 'off',
     };
   },
   report_message: () => null,

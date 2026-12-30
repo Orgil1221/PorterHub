@@ -5,6 +5,16 @@ const DRAWN = ["porter", "bongo", "amjirgaa", "mayati", "kran", "tonn5", "samosv
 /** Which of the drawn trucks in public/trucks stands for this type. Types added by an admin look like a Porter. */
 export const truckModel = (type: string) => (DRAWN.includes(type) ? type : "porter");
 
+/** Kinds of bed, in the driver app's words (driver/src/lib/types.ts), with what each means for the customer. */
+export const BODIES: Record<string, { name: string; detail: string }> = {
+  open: { name: "Задгай тэвштэй", detail: "Дээрээ онгорхой, намхан хашлагатай." },
+  sided: { name: "Өндөр хашлагатай", detail: "Дээрээ онгорхой, хажуу хашлага нь өндөр." },
+  tent: { name: "Тенттэй", detail: "Тэвшийг брезентээр бүтээсэн." },
+  box: { name: "Бүхээгтэй", detail: "Битүү хайрцаган тэвштэй, бороо, тоосноос хамгаална." },
+  fridge: { name: "Хөргүүртэй", detail: "Хөргөлттэй битүү тэвштэй, хүнс тээвэрлэхэд тохирно." },
+};
+export const insuredName = (insured: boolean) => (insured ? "Даатгалтай" : "Даатгалгүй");
+
 /** Hidden types are no longer offered, but trucks registered with one still show its name. */
 export type VehicleType = {
   code: string;
@@ -21,6 +31,10 @@ export type Truck = {
   name: string;
   vehicle_type: string;
   vehicle_model: string;
+  /** A key of BODIES. Null where the driver has not said. */
+  body: string | null;
+  /** The driver's own word: nobody checks it. */
+  insured: boolean | null;
   photo: string | null;
   lat: number;
   lng: number;
@@ -30,7 +44,7 @@ export type Truck = {
 };
 
 /** The truck the customer agreed with, followed until the job ends. */
-export type MyTruck = Omit<Truck, "rating" | "ratings"> & { phone: string; plate: string };
+export type MyTruck = Omit<Truck, "rating" | "ratings" | "body" | "insured"> & { phone: string; plate: string };
 
 /** An order left for the drivers nearby: waiting, held by a driver who is about to call, or not taken in time. */
 export type CustomerOrder = {
@@ -59,6 +73,8 @@ export type AdminDriver = {
   vehicle_type: string;
   vehicle_model: string;
   plate: string;
+  body: string | null;
+  insured: boolean | null;
   photo: string | null;
   approval: Approval;
   review_note: string | null;

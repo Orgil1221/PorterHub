@@ -28,7 +28,8 @@ select pg_temp.fails_with($$select public.save_profile('Test', 'porter', '', '12
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 select pg_temp.fails_with($$select public.save_profile('Bat', 'porter', '', '1234УБА', null, '')$$, 'consent_required');
 select pg_temp.fails_with($$select public.save_profile('Bat', 'porter', '', '1234УБА', 'someone-else/x.jpg', 'v1')$$, 'bad_photo_path');
-select public.save_profile('Bat', 'porter', 'Hyundai', '1234 уба', null, 'v1');
+select pg_temp.fails_with($$select public.save_profile('Bat', 'porter', '', '1234УБА', null, 'v1', 'sofa', true)$$, 'drivers_body_check');
+select public.save_profile('Bat', 'porter', 'Hyundai', '1234 уба', null, 'v1', 'box', true);
 select pg_temp.fails_with($$select public.set_status('free')$$, 'not_approved');
 select pg_temp.fails_with($$update public.drivers set approval = 'approved'$$, 'permission denied');
 select pg_temp.fails_with($$select public.set_approval('00000000-0000-0000-0000-00000000000a', 'approved')$$, 'permission denied');
@@ -69,6 +70,8 @@ set local role service_role;
 do $$ begin
   assert (select array_agg(name) from public.nearby_trucks(47.9185, 106.9176) where name in ('Bat','Dorj')) = array['Bat', 'Dorj'], 'nearest first';
   assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176, 'bongo') where name = 'Bat'), 'filter by type';
+  assert (select body = 'box' and insured from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'customers see the bed and insurance';
+  assert (select body is null and insured is null from public.nearby_trucks(47.9185, 106.9176) where name = 'Dorj'), 'unsaid stays unsaid';
 end $$;
 select pg_temp.fails_with($$select public.report_driver('00000000-0000-0000-0000-00000000000a', 'caller', 'bad')$$, 'call_first');
 do $$ begin

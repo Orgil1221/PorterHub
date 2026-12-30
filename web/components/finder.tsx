@@ -7,6 +7,7 @@ import { estimate, roadMetres, shortPrice, showPrice } from "@/lib/price";
 import { commonTypes, groupTypes } from "@/lib/fleet";
 import { ONLINE_DEMO, truckModel, type CustomerOrder, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
 import { Brand } from "./brand";
+import { Tags } from "./tags";
 import { offset, type Point, type Trip } from "./map-view";
 import { EMPTY, km, OrderCard, OrderForm, OrderOffer, Stop, useName, type Draft } from "./order";
 import { ON_MAP, Search, type Place } from "./search";
@@ -771,6 +772,7 @@ function TruckDetail({
         <b>{free ? "Одоо сул" : "Одоо сул биш"}</b>
         <span>Танаас {distance(truck.distance_m)} зайд</span>
       </p>
+      <Tags truck={truck} explain />
       {!free && !contact && !error && <p className="notice">{CALL_ERRORS.not_available}</p>}
       {error && <p className="notice">{error}</p>}
       {contact && ONLINE_DEMO ? (
