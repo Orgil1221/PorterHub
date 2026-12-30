@@ -284,6 +284,10 @@ reset role;
 update public.calls set created_at = now() - interval '16 minutes' where order_id = current_setting('test.order')::bigint;
 set local role authenticated;
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select pg_temp.fails_with($$select public.take_order(current_setting('test.order')::bigint)$$, 'order_gone'); -- too far away to see it yet
+reset role;
+update public.orders set created_at = now() - interval '6 minutes' where id = current_setting('test.order')::bigint;
+set local role authenticated;
 select public.take_order(current_setting('test.order')::bigint);
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 do $$ begin assert not exists (select 1 from public.my_order()), 'the silent driver lost it'; end $$;
@@ -302,6 +306,32 @@ update public.orders set created_at = now() - interval '61 minutes' where caller
 do $$ begin assert (select state from public.customer_order('third')) = 'expired', 'an hour is the limit'; end $$;
 select pg_temp.order_as('third');
 do $$ begin assert (select state from public.customer_order('third')) = 'open', 'and it can be sent again'; end $$;
+
+-- A driver who is blocked gives the order back at once; one phone number gets only so many orders an hour.
+select set_config('test.order', (select id::text from public.customer_order('third')), true);
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select public.take_order(current_setting('test.order')::bigint);
+reset role;
+do $$ begin
+  assert (select state from public.customer_order('third')) = 'held', 'taken';
+  perform public.set_approval('00000000-0000-0000-0000-00000000000b', 'rejected');
+  assert (select state from public.customer_order('third')) = 'open', 'given back';
+  perform public.set_approval('00000000-0000-0000-0000-00000000000b', 'approved');
+end $$;
+update public.orders set created_at = now() - interval '2 hours' where caller_hash <> 'third';
+select pg_temp.order_as('fourth'); select pg_temp.order_as('fifth');
+select pg_temp.fails_with($$select pg_temp.order_as('sixth')$$, 'rate_limited');
+-- Nor can a driver go through orders to collect phone numbers.
+insert into public.orders (caller_hash, ip_hash, vehicle_type, from_position, to_position, distance_m, phone)
+  select 'bulk', 'ip', 'bongo', extensions.st_makepoint(106.99, 47.93), extensions.st_makepoint(106.82, 47.87), 0, '' from generate_series(1, 30);
+insert into public.calls (driver_id, caller_hash, ip_hash, order_id, agreed, answered_at)
+  select '00000000-0000-0000-0000-00000000000b', 'x', 'x', o.id, false, now() from public.orders o where o.caller_hash = 'bulk';
+set local role authenticated;
+select public.set_status('free'); select public.update_location(47.93, 106.99);
+select pg_temp.fails_with($$select public.take_order((select id from public.open_orders() limit 1))$$, 'too_many_orders');
+reset role;
+
 update public.orders set created_at = now() - interval '31 days' where caller_hash = 'orderer';
 select public.forget_callers();
 do $$ begin
