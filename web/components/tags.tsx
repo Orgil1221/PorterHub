@@ -36,7 +36,7 @@ export function Tags({ truck, explain }: { truck: Pick<Truck, "body" | "insured"
           </span>
         )}
       </div>
-      {explain && <p>{[verified && "Жолоочийн үнэмлэх, машины гэрчилгээг TeeverHub шалгасан.", body?.detail, insured && "Даатгалын мэдээллийг жолооч өөрөө оруулсан."].filter(Boolean).join(" ")}</p>}
+      {explain && <p>{[verified && "Жолооны үнэмлэх, машины гэрчилгээг TeeverHub шалгасан.", body?.detail, insured && "Даатгалын мэдээллийг жолооч өөрөө оруулсан."].filter(Boolean).join(" ")}</p>}
     </div>
   );
 }
