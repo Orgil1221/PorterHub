@@ -1,4 +1,4 @@
--- What kind of bed a truck has, and whether the driver says the cargo is insured. Nobody checks the insurance.
+-- What kind of bed a truck has, and whether the driver says they are insured. Nobody checks the insurance.
 -- Null means the driver has not said. The names shown for each bed are in web/lib/types.ts and driver/src/lib/types.ts.
 alter table public.drivers
   add column body text check (body in ('open', 'sided', 'tent', 'box', 'fridge')),

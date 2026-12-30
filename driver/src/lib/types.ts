@@ -25,7 +25,7 @@ export const BODIES = [
 ];
 /** A dump truck has only its own kind of bed. */
 export const hasBodyChoice = (type: string | null) => type !== null && type !== 'samosval';
-export const insuredName = (insured: boolean) => (insured ? 'Ачааны даатгалтай' : 'Ачааны даатгалгүй');
+export const insuredName = (insured: boolean) => (insured ? 'Даатгалтай' : 'Даатгалгүй');
 
 /** Hidden types are no longer offered, but trucks registered with one still show its name. */
 export type VehicleType = { code: string; name: string; active: boolean };

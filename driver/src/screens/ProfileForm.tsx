@@ -65,7 +65,7 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
     : !type ? 'Машины төрлөө сонгоно уу.'
     : hasBodyChoice(type) && !body ? 'Тэвшнийхээ төрлийг сонгоно уу.'
     : plate.replace(/\s/g, '').length < 4 ? 'Улсын дугаараа оруулна уу.'
-    : insured === null ? 'Ачааны даатгалтай эсэхээ сонгоно уу.'
+    : insured === null ? 'Даатгалтай эсэхээ сонгоно уу.'
     : !shown ? 'Машиныхаа зургийг оруулна уу.'
     : !agreed ? 'Байршил дамжуулах зөвшөөрлийг тэмдэглэнэ үү.'
     : '';
@@ -151,7 +151,7 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
           </View>
         )}
         <View style={{ gap: 6 }}>
-          <Text style={styles.label}>Ачааны даатгал</Text>
+          <Text style={styles.label}>Даатгал</Text>
           <Choice options={INSURED} value={insured === null ? null : insured ? 'yes' : 'no'} onChange={(v) => setInsured(v === 'yes')} />
           <Text style={styles.muted}>Хэрэглэгчид харагдана. Хүчинтэй даатгалтай бол л "Даатгалтай" гэж сонгоно уу.</Text>
         </View>

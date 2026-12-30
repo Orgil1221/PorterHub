@@ -13,7 +13,7 @@ export const BODIES: Record<string, { name: string; detail: string }> = {
   box: { name: "Бүхээгтэй", detail: "Битүү хайрцаган тэвштэй, бороо, тоосноос хамгаална." },
   fridge: { name: "Хөргүүртэй", detail: "Хөргөлттэй битүү тэвштэй, хүнс тээвэрлэхэд тохирно." },
 };
-export const insuredName = (insured: boolean) => (insured ? "Ачааны даатгалтай" : "Ачааны даатгалгүй");
+export const insuredName = (insured: boolean) => (insured ? "Даатгалтай" : "Даатгалгүй");
 
 /** Hidden types are no longer offered, but trucks registered with one still show its name. */
 export type VehicleType = {
