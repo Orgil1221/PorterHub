@@ -51,11 +51,13 @@ export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID
 export const fail = (error: string, status: number) => Response.json({ error }, { status });
 
 /** Maps errors raised on purpose by the database functions to a status; logs everything else. */
-export function dbFail(error: { message: string }): Response {
+export function dbFail(error: { message: string; code?: string }): Response {
   const known: Record<string, number> = { not_available: 409, rate_limited: 429, call_first: 403, job_not_found: 404, phone_not_verified: 403, too_many_ads: 429, bad_date: 400, order_exists: 409, documents_changed: 409, note_required: 400 };
   const status = known[error.message];
   if (status) return fail(error.message, status);
   console.error(error);
+  // Classes 22 and 23: a value the database cannot accept, such as 31 February or an unknown truck type.
+  if (/^2[23]/.test(error.code ?? "")) return fail("bad_request", 400);
   return fail("server_error", 500);
 }
 

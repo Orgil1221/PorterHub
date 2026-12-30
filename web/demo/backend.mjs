@@ -337,6 +337,7 @@ export async function startBackend({ port, sites, secretKey }) {
       const [, area, path] = /^\/(auth|rest)\/v1\/(.+)$/.exec(pathname) ?? [];
       if (area === "auth") return send(...(await auth(request, path, searchParams, body ?? {})));
       if (area === "rest") return send(...(await rest(request, path, searchParams, body)));
+      if (pathname.startsWith("/storage/v1/object/list/")) return send(200, []); // customers have no files
       if (pathname.startsWith("/storage/") && request.headers.apikey !== secretKey) return send(401, { message: "Only the website's server may ask this" });
       if (pathname === "/storage/v1/object/sign/driver-documents") {
         return send(200, body.paths.map((path) => ({ path, error: null, signedURL: `/object/sign/driver-documents/${path}?token=demo` })));
