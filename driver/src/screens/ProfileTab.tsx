@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
@@ -99,8 +100,12 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
           <Text style={styles.title}>{driver.name}</Text>
           <Text style={styles.muted}>{[type, driver.vehicle_model].filter(Boolean).join(', ')}</Text>
           <Text style={styles.muted}>{driver.plate}, {driver.phone}</Text>
-          {(body || driver.insured !== null) && (
-            <Text style={styles.muted}>{[body, driver.insured !== null && insuredName(driver.insured)].filter(Boolean).join(', ')}</Text>
+          {body && <Text style={styles.muted}>{body}</Text>}
+          {driver.insured !== null && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {driver.insured && <Ionicons name="shield-checkmark" size={16} color={colors.free} />}
+              <Text style={[styles.muted, driver.insured && { color: colors.free }]}>{insuredName(driver.insured)}</Text>
+            </View>
           )}
         </View>
       </View>
