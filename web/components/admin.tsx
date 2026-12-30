@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/browser";
 import { dayText, detailText, priceText, routeText } from "@/lib/ads";
 import type { AdminAd, AdminDriver, AdminMessage, AdminReport, AdminSummary, Approval, VehicleType } from "@/lib/types";
+import { Tags } from "./tags";
 
 type Tab = Approval | "ads" | "reports" | "messages" | "types";
 
@@ -167,6 +168,7 @@ function Dashboard() {
             <p>
               {[typeName(d.vehicle_type), d.vehicle_model].filter(Boolean).join(", ")}, <b>{d.plate}</b>
             </p>
+            <Tags truck={d} />
             <p>
               Бүртгүүлсэн {date(d.created_at)}
               {d.approval === "approved" && `, одоо ${STATUS[d.status].toLowerCase()}`}

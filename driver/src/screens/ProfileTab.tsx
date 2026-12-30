@@ -4,7 +4,7 @@ import { explain, supabase } from '../lib/supabase';
 import { truckPhoto } from '../lib/trucks';
 import { removePhotos } from '../lib/photos';
 import { scheduleBusyReminder, stopTracking } from '../lib/tracking';
-import type { Driver, VehicleType } from '../lib/types';
+import { BODIES, insuredName, type Driver, type VehicleType } from '../lib/types';
 import { Button, Choice, colors, Notice, styles } from '../ui';
 
 type Stats = { calls: number; agreed: number; free_minutes: number; rating: number | null; ratings: number };
@@ -84,6 +84,7 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
 
   const photo = driver.photo_path && supabase.storage.from('truck-photos').getPublicUrl(driver.photo_path).data.publicUrl;
   const type = types.find((t) => t.code === driver.vehicle_type)?.name ?? driver.vehicle_type;
+  const body = BODIES.find((b) => b.code === driver.body)?.name;
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -98,6 +99,9 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
           <Text style={styles.title}>{driver.name}</Text>
           <Text style={styles.muted}>{[type, driver.vehicle_model].filter(Boolean).join(', ')}</Text>
           <Text style={styles.muted}>{driver.plate}, {driver.phone}</Text>
+          {(body || driver.insured !== null) && (
+            <Text style={styles.muted}>{[body, driver.insured !== null && insuredName(driver.insured)].filter(Boolean).join(', ')}</Text>
+          )}
         </View>
       </View>
 

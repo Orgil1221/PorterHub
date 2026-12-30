@@ -71,7 +71,7 @@ function SignedIn({ userId }: { userId: string }) {
     const [row, list] = await Promise.all([
       supabase
         .from('drivers')
-        .select('id, name, phone, vehicle_type, vehicle_model, plate, photo_path, approval, review_note, status')
+        .select('id, name, phone, vehicle_type, vehicle_model, plate, body, insured, photo_path, approval, review_note, status')
         .eq('id', userId)
         .maybeSingle<Driver>(),
       supabase.from('vehicle_types').select('code, name, active').order('sort'),

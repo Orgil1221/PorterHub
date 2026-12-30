@@ -306,6 +306,10 @@ select { display: block; width: 100%; min-height: 50px; margin-top: 6px; padding
 .state { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; padding: 12px 14px; border-radius: 12px; background: var(--ground); }
 .state.free { background: var(--mint); }
 .state.free b { color: var(--free); }
+.tags div { display: flex; flex-wrap: wrap; gap: 8px; }
+.tags span { padding: 5px 12px; border-radius: 999px; background: var(--ground); color: var(--ink); font-size: 15px; font-weight: 600; }
+.tags .good { background: var(--mint); color: var(--free); }
+.tags p { margin-top: 6px; color: var(--muted); font-size: 14px; }
 .head { display: flex; gap: 14px; align-items: center; color: var(--muted); }
 .head .photo { width: 92px; height: 92px; border-radius: 16px; font-size: 34px; }
 .head h2 { font-size: 22px; line-height: 1.2; color: var(--ink); }

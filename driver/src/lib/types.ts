@@ -7,11 +7,25 @@ export type Driver = {
   vehicle_type: string;
   vehicle_model: string;
   plate: string;
+  body: string | null;
+  insured: boolean | null;
   photo_path: string | null;
   approval: 'pending' | 'approved' | 'rejected' | 'blocked';
   review_note: string | null;
   status: Status;
 };
+
+/** Kinds of bed. The website shows the same names (web/lib/types.ts). */
+export const BODIES = [
+  { code: 'open', name: 'Задгай тэвштэй', detail: 'Дээрээ онгорхой, намхан хашлагатай' },
+  { code: 'sided', name: 'Өндөр хашлагатай', detail: 'Дээрээ онгорхой, хажуу хашлага нь өндөр' },
+  { code: 'tent', name: 'Тенттэй', detail: 'Тэвшийг брезентээр бүтээсэн' },
+  { code: 'box', name: 'Бүхээгтэй', detail: 'Битүү хайрцаган тэвштэй' },
+  { code: 'fridge', name: 'Хөргүүртэй', detail: 'Хөргөлттэй битүү тэвштэй' },
+];
+/** A dump truck has only its own kind of bed. */
+export const hasBodyChoice = (type: string | null) => type !== null && type !== 'samosval';
+export const insuredName = (insured: boolean) => (insured ? 'Ачааны даатгалтай' : 'Ачааны даатгалгүй');
 
 /** Hidden types are no longer offered, but trucks registered with one still show its name. */
 export type VehicleType = { code: string; name: string; active: boolean };

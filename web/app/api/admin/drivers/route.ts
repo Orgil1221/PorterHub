@@ -10,7 +10,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await db()
     .from("drivers")
-    .select("id, name, phone, vehicle_type, vehicle_model, plate, photo_path, approval, review_note, status, created_at")
+    .select("id, name, phone, vehicle_type, vehicle_model, plate, body, insured, photo_path, approval, review_note, status, created_at")
     .eq("approval", approval)
     .order("created_at", { ascending: false })
     .limit(500);
