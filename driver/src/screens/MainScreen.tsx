@@ -93,17 +93,18 @@ export function MainScreen({ driver, types, reload, onEdit }: Props) {
             accessibilityLabel={t.key === 'ads' && newAds ? `${t.label}, ${newAds} шинэ` : t.label}
             accessibilityState={{ selected: tab === t.key }}
             onPress={() => setTab(t.key)}
-            style={{ flex: 1, minHeight: 64, gap: 3, alignItems: 'center', justifyContent: 'center' }}
+            // As wide as its label needs, plus an equal share of the rest: in equal quarters the longest label broke into two lines.
+            style={{ flexGrow: 1, flexShrink: 1, minHeight: 64, gap: 3, alignItems: 'center', justifyContent: 'center' }}
           >
             <View style={{ paddingHorizontal: 18, paddingVertical: 3, borderRadius: 14, backgroundColor: tab === t.key ? colors.ground : colors.white }}>
               <Ionicons name={tab === t.key ? t.icon : `${t.icon}-outline`} size={22} color={tab === t.key ? colors.blue : colors.muted} />
               {t.key === 'ads' && newAds > 0 && (
-                <Text style={[styles.label, { position: 'absolute', top: -3, right: 2, minWidth: 20, paddingHorizontal: 5, borderRadius: 10, overflow: 'hidden', fontSize: 12, lineHeight: 20, textAlign: 'center', backgroundColor: colors.amber }]}>
+                <Text maxFontSizeMultiplier={1.1} style={[styles.label, { position: 'absolute', top: -3, right: 2, minWidth: 20, paddingHorizontal: 5, borderRadius: 10, overflow: 'hidden', fontSize: 12, lineHeight: 20, textAlign: 'center', backgroundColor: colors.amber }]}>
                   {newAds > 99 ? '99+' : newAds}
                 </Text>
               )}
             </View>
-            <Text style={[styles.label, { fontSize: 13, color: tab === t.key ? colors.blue : colors.muted }]}>{t.label}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[styles.label, { fontSize: 13, textAlign: 'center', color: tab === t.key ? colors.blue : colors.muted }]}>{t.label}</Text>
           </Pressable>
         ))}
       </View>
