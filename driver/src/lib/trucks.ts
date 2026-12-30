@@ -1,7 +1,7 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 
-// Drawn by web/tools/trucks.mjs. A "full" truck has boxes on its bed. Each sheet holds the truck in 48 directions:
+// Drawn by web/tools/trucks.py. A "full" truck has boxes on its bed. Each sheet holds the truck in 48 directions:
 // one seen from above, one lower for the tilted map.
 const SHEETS: Record<string, [number, number]> = {
   porter: [require('../../assets/trucks/porter.webp'), require('../../assets/trucks/porter-3d.webp')],
