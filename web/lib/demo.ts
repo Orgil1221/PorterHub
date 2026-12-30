@@ -82,6 +82,12 @@ export async function demoTrucks(lat: number, lng: number, type: string | null):
   };
 }
 
+/** Every invented driver on the map is free, except the one the visitor agreed with. */
+export async function demoKnown(ids: string[], lat: number, lng: number): Promise<{ known: string[]; free: Truck[] }> {
+  const { trucks } = await demoTrucks(lat, lng, null);
+  return { known: drivers.filter((d) => ids.includes(d.id)).map((d) => d.id), free: trucks.filter((t) => ids.includes(t.id)) };
+}
+
 export const demoAds = (): Ad[] =>
   (ADS as (Omit<Ad, "id" | "load_date"> & { days: number; name: string })[]).map(({ days, name: _, ...ad }, id) => ({ ...ad, id, load_date: dayFromNow(days) }));
 

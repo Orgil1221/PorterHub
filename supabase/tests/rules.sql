@@ -42,6 +42,7 @@ do $$ begin assert (select count(*) from public.drivers) = 1, 'a driver sees onl
 set local role anon;
 select pg_temp.fails_with($$select * from public.drivers$$, 'permission denied');
 select pg_temp.fails_with($$select * from public.nearby_trucks(47.9, 106.9)$$, 'permission denied');
+select pg_temp.fails_with($$select * from public.known_trucks('{}', 47.9, 106.9)$$, 'permission denied');
 
 set local role service_role;
 select public.set_approval('00000000-0000-0000-0000-00000000000a', 'approved');
@@ -71,6 +72,9 @@ do $$ begin
   assert (select array_agg(name) from public.nearby_trucks(47.9185, 106.9176) where name in ('Bat','Dorj')) = array['Bat', 'Dorj'], 'nearest first';
   assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176, 'bongo') where name = 'Bat'), 'filter by type';
   assert (select body = 'box' and insured from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'customers see the bed and insurance';
+  assert (select array_agg(name || distance_m) from public.known_trucks(
+    array['00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000ff']::uuid[], 47.9185, 106.9176)) = array['Bat0'],
+    'a known driver who is free, and nobody who does not exist';
   assert (select body is null and insured is null from public.nearby_trucks(47.9185, 106.9176) where name = 'Dorj'), 'unsaid stays unsaid';
 end $$;
 select pg_temp.fails_with($$select public.report_driver('00000000-0000-0000-0000-00000000000a', 'caller', 'bad')$$, 'call_first');
@@ -110,6 +114,8 @@ end $$;
 set local role service_role;
 do $$ begin
   assert not exists (select 1 from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'busy trucks are hidden';
+  assert (select id is not null and num_nonnulls(name, photo_path, lat, lng, distance_m, rating) = 0
+    from public.known_trucks(array['00000000-0000-0000-0000-00000000000a']::uuid[], 47.9185, 106.9176)), 'a busy driver is known by the id alone';
   assert (select name || distance_m from public.my_truck(47.9185, 106.9176, 'caller')) = 'Bat0', 'the customer follows the truck they agreed with';
   assert not exists (select 1 from public.my_truck(47.9185, 106.9176, 'someone else')), 'nobody else does';
   update public.drivers set status = 'free' where id = '00000000-0000-0000-0000-00000000000a';
@@ -314,6 +320,9 @@ do $$ begin assert not exists (select 1 from public.driver_locations where drive
 -- Blocking takes the truck off the map for good.
 set local role service_role;
 select public.set_approval('00000000-0000-0000-0000-00000000000b', 'blocked', ' Гомдол олон ');
+do $$ begin
+  assert not exists (select 1 from public.known_trucks(array['00000000-0000-0000-0000-00000000000b']::uuid[], 47.9, 106.9)), 'customers forget a blocked driver';
+end $$;
 set local role authenticated;
 do $$ begin assert (select review_note from public.drivers) = 'Гомдол олон', 'the driver sees why'; end $$;
 select pg_temp.fails_with($$select public.save_profile('Dorj', 'bongo', '', '5678УБА', null, 'v1')$$, 'blocked');
