@@ -241,6 +241,13 @@ export function SignIn({ join = false }: { join?: boolean }) {
   );
 }
 
+async function removeFiles(bucket: string, folder: string) {
+  const files = supabase().storage.from(bucket);
+  const { data, error } = await files.list(folder);
+  if (error || !data.length) return { error };
+  return files.remove(data.map((f) => `${folder}/${f.name}`));
+}
+
 function Profile({ user }: { user: User }) {
   const [name, setName] = useState(nameOf(user));
   const [message, setMessage] = useState("");
@@ -293,7 +300,15 @@ function Profile({ user }: { user: User }) {
           className="danger"
           disabled={busy}
           onClick={async () => {
-            if (await run(() => supabase().rpc("delete_account"), "")) await supabase().auth.signOut({ scope: "local" });
+            const ok = await run(async () => {
+              // A driver's photos live outside the database. Documents go first, the profile photo only once the profile is gone.
+              const papers = await removeFiles("driver-documents", user.id);
+              if (papers.error) return papers;
+              const gone = await supabase().rpc("delete_account");
+              if (!gone.error) await removeFiles("truck-photos", user.id);
+              return gone;
+            }, "");
+            if (ok) await supabase().auth.signOut({ scope: "local" });
           }}
         >
           Бүрмөсөн устгах

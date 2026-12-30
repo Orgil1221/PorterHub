@@ -30,7 +30,7 @@ export const DEMO_TYPES = [
 
 const metres = (a: number[], b: number[]) => Math.hypot((a[0] - b[0]) * 111_200, (a[1] - b[1]) * 74_600); // at Ulaanbaatar
 
-type Invented = { name: string; type: string; model: string; plate: string; body?: string; insured?: boolean; status?: string; approval?: string; ratings?: number[] };
+type Invented = { name: string; type: string; model: string; plate: string; body?: string; insured?: boolean; verified?: boolean; status?: string; approval?: string; ratings?: number[] };
 const drivers = (DRIVERS as Invented[]).flatMap((d, i) => {
   if (d.approval || d.status) return []; // waiting, blocked or busy ones are only for the local admin page
   const route: number[][] = ROUTES[i % ROUTES.length];
@@ -72,6 +72,7 @@ export async function demoTrucks(lat: number, lng: number, type: string | null):
         ...show(d),
         body: d.body ?? null,
         insured: d.insured ?? null,
+        verified: d.verified ?? false,
         rating: d.ratings.length ? Math.round((d.ratings.reduce((a, b) => a + b, 0) / d.ratings.length) * 10) / 10 : null,
         ratings: d.ratings.length,
       }))

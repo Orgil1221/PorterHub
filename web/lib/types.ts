@@ -35,6 +35,8 @@ export type Truck = {
   body: string | null;
   /** The driver's own word: nobody checks it. */
   insured: boolean | null;
+  /** An admin compared the driving licence and vehicle certificate with the profile. */
+  verified: boolean;
   photo: string | null;
   lat: number;
   lng: number;
@@ -44,7 +46,7 @@ export type Truck = {
 };
 
 /** The truck the customer agreed with, followed until the job ends. */
-export type MyTruck = Omit<Truck, "rating" | "ratings" | "body" | "insured"> & { phone: string; plate: string };
+export type MyTruck = Omit<Truck, "rating" | "ratings" | "body" | "insured" | "verified"> & { phone: string; plate: string };
 
 /** An order left for the drivers nearby: waiting, held by a driver who is about to call, or not taken in time. */
 export type CustomerOrder = {
@@ -80,6 +82,15 @@ export type AdminDriver = {
   review_note: string | null;
   status: "off" | "free" | "busy";
   created_at: string;
+  documents: { state: "pending" | "verified" | "rejected"; submitted_at: string } | null;
+};
+
+/** Photos waiting for a decision. The links work for a few minutes. */
+export type AdminDocuments = {
+  submitted_at: string;
+  license: string | null;
+  certificate: string | null;
+  driver: Pick<AdminDriver, "id" | "name" | "phone" | "vehicle_type" | "vehicle_model" | "plate" | "approval">;
 };
 
 export type AdminReport = {
@@ -112,6 +123,7 @@ export type AdminSummary = {
   agreed_week: number;
   reports: number;
   messages: number;
+  documents: number;
 };
 
 /** A dated cargo ad, as everyone sees it: without the name and number of who posted it. */

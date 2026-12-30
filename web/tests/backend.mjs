@@ -48,6 +48,26 @@ assert.ok((await put(bat, 6)).error, "at most five files");
 await photos(bat).remove([1, 2, 3, 4, 5].map((n) => `${bat.id}/${n}.jpg`));
 assert.deepEqual((await photos(bat).list(bat.id)).data.map((f) => f.name), ["1.jpg"], "only the profile photo stays");
 
+// Documents: open to their driver and the server, to nobody else.
+const papers = (d) => d.client.storage.from("driver-documents");
+const paper = (d, folder, n) => papers(d).upload(`${folder}/${n}.jpg`, jpeg, { contentType: "image/jpeg" });
+for (const n of [1, 2]) assert.ifError((await paper(bat, bat.id, n)).error);
+assert.ok((await paper(dorj, bat.id, 3)).error, "a driver cannot add to another driver's documents");
+assert.ifError((await papers(bat).download(`${bat.id}/1.jpg`)).error);
+assert.ok((await papers(dorj).download(`${bat.id}/1.jpg`)).error, "another driver cannot open them");
+assert.ok((await papers(dorj).createSignedUrl(`${bat.id}/1.jpg`, 60)).error, "or make a link to them");
+assert.notEqual((await fetch(papers(bat).getPublicUrl(`${bat.id}/1.jpg`).data.publicUrl)).status, 200, "there is no public address");
+await papers(dorj).remove([`${bat.id}/1.jpg`]);
+assert.ifError((await bat.client.rpc("submit_documents", { p_license_path: `${bat.id}/1.jpg`, p_certificate_path: `${bat.id}/2.jpg` })).error);
+const sent = await admin.from("driver_documents").select("submitted_at, license_path, certificate_path").eq("driver_id", bat.id).single();
+assert.ifError(sent.error);
+const links = await admin.storage.from("driver-documents").createSignedUrls([sent.data.license_path, sent.data.certificate_path], 60);
+for (const { signedUrl } of links.data) assert.equal((await fetch(signedUrl)).status, 200, "the server's link opens");
+assert.ifError((await admin.rpc("review_documents", { p_driver: bat.id, p_submitted: sent.data.submitted_at, p_verified: true })).error);
+assert.ok((await paper(bat, bat.id, 3)).error, "nothing more to send once verified");
+await papers(bat).remove([1, 2].map((n) => `${bat.id}/${n}.jpg`));
+assert.equal((await admin.storage.from("driver-documents").list(bat.id)).data.length, 0, "a driver can remove their own");
+
 // An account without a verified phone cannot use the photo storage.
 const login = { email: "someone@example.com", password: "password-123" };
 const { data: someone } = await admin.auth.admin.createUser({ ...login, email_confirm: true });

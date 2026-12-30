@@ -59,6 +59,12 @@ async function fill(db) {
     await asDriver(db, driver.id, (tx) =>
       tx.query("select public.save_profile($1, $2, $3, $4, $5, 'demo', $6, $7)", [d.name, d.type, d.model, d.plate, `${driver.id}/${d.type}-photo.webp`, d.body ?? null, d.insured ?? null]),
     );
+    if (d.verified || d.papers) {
+      const paths = ["license", "certificate"].map((kind) => `${driver.id}/${kind}.jpg`);
+      for (const path of paths) await db.query("insert into storage.objects values ('driver-documents', $1)", [path]);
+      await asDriver(db, driver.id, (tx) => tx.query("select public.submit_documents($1, $2)", paths));
+      if (d.verified) await db.query("select public.review_documents(driver_id, submitted_at, true) from public.driver_documents where driver_id = $1", [driver.id]);
+    }
     const approval = d.approval ?? "approved";
     if (approval !== "pending") {
       await db.query("select public.set_approval($1, $2::public.driver_approval, $3)", [driver.id, approval, d.note ?? null]);
@@ -161,7 +167,13 @@ async function play(db, drivers) {
   }
 }
 
-/** Turns "id, name, driver:drivers (id, name)" into columns; the part in brackets is the row it refers to. */
+/** Stands in for a photo of a document. */
+const samplePaper = (kind) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" font-family="sans-serif" text-anchor="middle">
+  <rect width="400" height="300" fill="#dde2ee"/><rect x="40" y="50" width="320" height="200" rx="14" fill="#fff"/>
+  <text x="200" y="145" font-size="24" fill="#16203a">${kind === "license" ? "Жолооны үнэмлэх" : "Машины гэрчилгээ"}</text>
+  <text x="200" y="185" font-size="20" fill="#5a6480">Жишээ зураг</text></svg>`;
+
+/** Turns "id, name, driver:drivers (id, name)" into columns; the part in brackets is the row it refers to, or a driver's documents. */
 function columns(select) {
   return select
     .split(/,(?![^(]*\))/)
@@ -170,7 +182,7 @@ function columns(select) {
       if (!joined) return `t.${name(part.trim())}`;
       const [, alias, table, inner] = joined;
       const fields = inner.split(",").map((c) => `j.${name(c)}`).join(", ");
-      return `(select to_json(x) from (select ${fields} from public.${name(table)} j where j.id = t.${name(`${alias}_id`)}) x) as ${name(alias)}`;
+      return `(select to_json(x) from (select ${fields} from public.${name(table)} j where ${table === "driver_documents" ? "j.driver_id = t.id" : `j.id = t.${name(`${alias}_id`)}`}) x) as ${name(alias)}`;
     })
     .join(", ");
 }
@@ -317,12 +329,19 @@ export async function startBackend({ port, sites, secretKey }) {
       const { pathname, searchParams } = new URL(request.url, "http://localhost");
       const photo = /^\/storage\/v1\/object\/public\/.+\/(\w+-photo\.webp)$/.exec(pathname);
       if (photo) return send(200, await readFile(new URL(`../public/trucks/${photo[1]}`, import.meta.url)), "image/webp");
+      const paper = /^\/storage\/v1\/object\/sign\/driver-documents\/.+\/(license|certificate)\.jpg$/.exec(pathname);
+      if (paper && request.method === "GET") return send(200, samplePaper(paper[1]), "image/svg+xml");
       let text = "";
       for await (const chunk of request) text += chunk;
       const body = text ? JSON.parse(text) : undefined;
       const [, area, path] = /^\/(auth|rest)\/v1\/(.+)$/.exec(pathname) ?? [];
       if (area === "auth") return send(...(await auth(request, path, searchParams, body ?? {})));
       if (area === "rest") return send(...(await rest(request, path, searchParams, body)));
+      if (pathname.startsWith("/storage/") && request.headers.apikey !== secretKey) return send(401, { message: "Only the website's server may ask this" });
+      if (pathname === "/storage/v1/object/sign/driver-documents") {
+        return send(200, body.paths.map((path) => ({ path, error: null, signedURL: `/object/sign/driver-documents/${path}?token=demo` })));
+      }
+      if (pathname === "/storage/v1/object/driver-documents" && request.method === "DELETE") return send(200, []);
       send(404, { message: "Not part of the demo" });
     } catch (error) {
       // Same shape as PostgREST, so errors the database raises on purpose reach the website unchanged.

@@ -20,6 +20,8 @@ AppState.addEventListener('change', (state) => {
 
 const MESSAGES: Record<string, string> = {
   not_approved: 'Таны бүртгэл одоогоор зөвшөөрөгдөөгүй байна.',
+  no_camera: 'Камер ашиглах зөвшөөрөл өгөөгүй байна. Зургийн сангаас сонгож болно.',
+  already_verified: 'Таны бичиг баримт аль хэдийн баталгаажсан байна.',
   blocked: 'Таны бүртгэл хаагдсан байна.',
   phone_not_verified: 'Утасны дугаараа дахин баталгаажуулна уу.',
   call_not_found: 'Энэ дуудлагад аль хэдийн хариулсан байна.',

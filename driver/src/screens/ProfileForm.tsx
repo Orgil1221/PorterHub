@@ -1,24 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { Image, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
 import { CONSENT_POINTS, CONSENT_VERSION } from '../lib/consent';
-import { BUCKET, removePhotos } from '../lib/photos';
+import { BUCKET, pickPhoto, removePhotos, type Source, uploadPhoto } from '../lib/photos';
 import { explain, supabase } from '../lib/supabase';
 import { truckPhoto } from '../lib/trucks';
 import { BODIES, hasBodyChoice, type Driver, type VehicleType } from '../lib/types';
 import { Button, Choice, colors, Field, Notice, styles } from '../ui';
-
-async function uploadPhoto(userId: string, uri: string): Promise<string> {
-  const image = await ImageManipulator.manipulate(uri).resize({ width: 1024 }).renderAsync();
-  const small = await image.saveAsync({ compress: 0.75, format: SaveFormat.JPEG });
-  const bytes = await (await fetch(small.uri)).arrayBuffer();
-  const path = `${userId}/${Date.now()}.jpg`;
-  const { error } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/jpeg' });
-  if (error) throw error;
-  return path;
-}
 
 const INSURED = [
   { value: 'yes', label: 'Даатгалтай' },
@@ -50,14 +38,14 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
     : null;
   const shown = photo ?? savedPhoto;
 
-  const pick = async (source: 'camera' | 'library') => {
+  const pick = async (source: Source) => {
     setError('');
-    if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-      return setError('Камер ашиглах зөвшөөрөл өгөөгүй байна. Зургийн сангаас сонгож болно.');
+    try {
+      const uri = await pickPhoto(source);
+      if (uri) setPhoto(uri);
+    } catch (e) {
+      setError(explain(e as Error));
     }
-    const open = source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-    const result = await open({ mediaTypes: ['images'] });
-    if (!result.canceled) setPhoto(result.assets[0].uri);
   };
 
   const missing =
@@ -75,13 +63,13 @@ export function ProfileForm({ userId, driver, types, onCancel, onSaved }: Props)
     setBusy(true);
     setError('');
     try {
-      if (photo) await removePhotos(userId); // Leftovers from earlier changes; the current photo stays.
+      if (photo) await removePhotos(BUCKET, userId); // Leftovers from earlier changes; the current photo stays.
       const { error } = await supabase.rpc('save_profile', {
         p_name: name,
         p_vehicle_type: type,
         p_vehicle_model: model,
         p_plate: plate,
-        p_photo_path: photo ? await uploadPhoto(userId, photo) : null,
+        p_photo_path: photo ? await uploadPhoto(BUCKET, userId, photo, 1024) : null,
         p_consent_version: CONSENT_VERSION,
         p_body: hasBodyChoice(type) ? body : null,
         p_insured: insured,

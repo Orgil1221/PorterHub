@@ -308,6 +308,8 @@ select { display: block; width: 100%; min-height: 50px; margin-top: 6px; padding
 .state.free b { color: var(--free); }
 .tags div { display: flex; flex-wrap: wrap; gap: 8px; }
 .tags span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--ground); color: var(--ink); font-size: 15px; font-weight: 600; }
+.tags .verified { background: var(--blue); color: #fff; }
+.tags .verified .check { stroke: var(--blue); }
 .tags .good { background: var(--mint); color: var(--free); }
 .tags svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
 .tags .check { fill: none; stroke: var(--mint); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -363,6 +365,9 @@ form > * + * { margin-top: 14px; }
 .cards li, .cards li + li { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; display: flex; flex-direction: column; gap: 6px; }
 .cards h2 { margin: 0; }
 .cards img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; }
+.papers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.papers figure { margin: 0; }
+.papers figcaption { margin-top: 4px; font-size: 14px; color: var(--muted); }
 .cards blockquote { margin: 4px 0; padding: 10px 12px; background: var(--ground); border-radius: 10px; overflow-wrap: anywhere; }
 .count { margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: var(--amber); color: var(--ink); font-size: 14px; }
 details summary { cursor: pointer; padding: 8px 0; color: var(--red); font-weight: 600; }

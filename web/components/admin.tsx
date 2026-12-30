@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/browser";
 import { dayText, detailText, priceText, routeText } from "@/lib/ads";
-import type { AdminAd, AdminDriver, AdminMessage, AdminReport, AdminSummary, Approval, VehicleType } from "@/lib/types";
+import type { AdminAd, AdminDocuments, AdminDriver, AdminMessage, AdminReport, AdminSummary, Approval, VehicleType } from "@/lib/types";
 import { Tags } from "./tags";
 
-type Tab = Approval | "ads" | "reports" | "messages" | "types";
+type Tab = Approval | "documents" | "ads" | "reports" | "messages" | "types";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "pending", label: "Шалгах" },
+  { key: "documents", label: "Бичиг баримт" },
   { key: "approved", label: "Зөвшөөрсөн" },
   { key: "rejected", label: "Татгалзсан" },
   { key: "blocked", label: "Хаасан" },
@@ -33,7 +34,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   });
   // The session is no longer valid on the server: show the sign-in form instead of an error.
   if (res.status === 401) await supabase().auth.signOut({ scope: "local" });
-  if (!res.ok) throw new ApiError(res.status === 403 ? "forbidden" : "failed");
+  if (!res.ok) throw new ApiError(res.status === 403 ? "forbidden" : res.status === 409 ? "changed" : "failed");
   return res.json();
 }
 
@@ -83,6 +84,7 @@ function Dashboard() {
   const [drivers, setDrivers] = useState<AdminDriver[] | null>(null);
   const [reports, setReports] = useState<AdminReport[] | null>(null);
   const [messages, setMessages] = useState<AdminMessage[] | null>(null);
+  const [papers, setPapers] = useState<AdminDocuments[] | null>(null);
   const [ads, setAds] = useState<AdminAd[] | null>(null);
   const [types, setTypes] = useState<VehicleType[] | null>(null);
   const [summary, setSummary] = useState<AdminSummary | null>(null);
@@ -94,6 +96,7 @@ function Dashboard() {
       setSummary(totals);
       setTypes(allTypes);
       if (tab === "reports") setReports(await api<AdminReport[]>("reports"));
+      else if (tab === "documents") setPapers(await api<AdminDocuments[]>("documents"));
       else if (tab === "ads") setAds(await api<AdminAd[]>("ads"));
       else if (tab === "messages") setMessages(await api<AdminMessage[]>("messages"));
       else if (tab !== "types") setDrivers(await api<AdminDriver[]>(`drivers?approval=${tab}`));
@@ -109,6 +112,7 @@ function Dashboard() {
     setDrivers(null);
     setReports(null);
     setMessages(null);
+    setPapers(null);
     setAds(null);
     load();
   }, [load]);
@@ -117,14 +121,16 @@ function Dashboard() {
     try {
       await api(path, body);
       await load();
-    } catch {
-      setError("Хадгалж чадсангүй. Дахин оролдоно уу.");
+    } catch (e) {
+      if ((e as Error).message === "changed") await load();
+      setError((e as Error).message === "changed" ? "Жолооч мэдээллээ сая өөрчилсөн байна. Дахин шалгана уу." : "Хадгалж чадсангүй. Дахин оролдоно уу.");
     }
   };
+  const review = (driver: string, submitted_at: string, verified: boolean, note?: string) => act("documents", { driver, submitted_at, verified, note });
   const setApproval = (driver: string, approval: Approval, note?: string) => act("drivers", { driver, approval, note });
-  const waiting: Partial<Record<Tab, number>> = { pending: summary?.pending, reports: summary?.reports, messages: summary?.messages };
+  const waiting: Partial<Record<Tab, number>> = { pending: summary?.pending, documents: summary?.documents, reports: summary?.reports, messages: summary?.messages };
 
-  const list = { reports, messages, ads, types }[tab as string] ?? drivers;
+  const list = { reports, messages, documents: papers, ads, types }[tab as string] ?? drivers;
   const typeName = (code: string) => types?.find((t) => t.code === code)?.name ?? code;
   return (
     <main className="page wide">
@@ -168,7 +174,7 @@ function Dashboard() {
             <p>
               {[typeName(d.vehicle_type), d.vehicle_model].filter(Boolean).join(", ")}, <b>{d.plate}</b>
             </p>
-            <Tags truck={d} />
+            <Tags truck={{ ...d, verified: d.documents?.state === "verified" }} />
             <p>
               Бүртгүүлсэн {date(d.created_at)}
               {d.approval === "approved" && `, одоо ${STATUS[d.status].toLowerCase()}`}
@@ -187,22 +193,37 @@ function Dashboard() {
             </div>
             {d.review_note && <p>Шалтгаан: {d.review_note}</p>}
             {d.approval === "pending" && (
-              <details>
-                <summary>Татгалзах</summary>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setApproval(d.id, "rejected", String(new FormData(e.currentTarget).get("note")));
-                  }}
-                >
-                  <label>
-                    Жолоочид харагдах шалтгаан
-                    <textarea name="note" required maxLength={300} rows={2} placeholder="Улсын дугаар зурган дээр харагдахгүй байна" />
-                  </label>
-                  <button className="danger">Татгалзах</button>
-                </form>
-              </details>
+              <Refuse title="Татгалзах" example="Улсын дугаар зурган дээр харагдахгүй байна" onSend={(note) => setApproval(d.id, "rejected", note)} />
             )}
+            {d.documents?.state === "verified" && (
+              <Refuse
+                title="Баталгаажсан тэмдгийг авах"
+                example="Үнэмлэхийн хугацаа дууссан байна"
+                onSend={(note) => review(d.id, d.documents!.submitted_at, false, note)}
+              />
+            )}
+          </li>
+        ))}
+        {papers?.map((p) => (
+          <li key={p.driver.id}>
+            <div className="papers">
+              <Paper src={p.license} label="Жолооны үнэмлэх" />
+              <Paper src={p.certificate} label="Машины гэрчилгээ" />
+            </div>
+            <h2>{p.driver.name}</h2>
+            <p>
+              <a href={`tel:${p.driver.phone}`}>{p.driver.phone}</a>
+            </p>
+            <p>
+              {[typeName(p.driver.vehicle_type), p.driver.vehicle_model].filter(Boolean).join(", ")}, <b>{p.driver.plate}</b>
+            </p>
+            <p className="hint">Нэр, улсын дугаар, ангилал, хүчинтэй хугацааг тулгана уу. Шийдвэр гаргамагц зураг устана.</p>
+            <div className="actions">
+              <button className="primary" disabled={!p.license || !p.certificate} onClick={() => review(p.driver.id, p.submitted_at, true)}>
+                Баталгаажуулах
+              </button>
+            </div>
+            <Refuse title="Буцаах" example="Үнэмлэхийн зураг бүдэг байна" onSend={(note) => review(p.driver.id, p.submitted_at, false, note)} />
           </li>
         ))}
         {reports?.map((r) => (
@@ -276,6 +297,37 @@ function Dashboard() {
         {tab === "types" && types && <TypeCard key={`new-${types.length}`} save={(body) => act("types", body)} />}
       </ul>
     </main>
+  );
+}
+
+/** Asks for the reason, which the driver will see. */
+function Refuse({ title, example, onSend }: { title: string; example: string; onSend: (note: string) => void }) {
+  return (
+    <details>
+      <summary>{title}</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSend(String(new FormData(e.currentTarget).get("note")));
+        }}
+      >
+        <label>
+          Жолоочид харагдах шалтгаан
+          <textarea name="note" required maxLength={300} rows={2} placeholder={example} />
+        </label>
+        <button className="danger">{title}</button>
+      </form>
+    </details>
+  );
+}
+
+function Paper({ src, label }: { src: string | null; label: string }) {
+  return (
+    <figure>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src ? <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={label} /></a> : <p className="notice">Зураг олдсонгүй</p>}
+      <figcaption>{label}</figcaption>
+    </figure>
   );
 }
 

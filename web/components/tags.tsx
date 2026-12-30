@@ -7,14 +7,27 @@ const Shield = () => (
   </svg>
 );
 
-/** The truck's bed and insurance, as far as the driver has said. `explain` adds what they mean. */
-export function Tags({ truck, explain }: { truck: Pick<Truck, "body" | "insured">; explain?: boolean }) {
+const Verified = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="10" />
+    <path className="check" d="m7.6 12.2 3 3 5.8-6" />
+  </svg>
+);
+
+/** Whether the driver is verified, and the bed and insurance as far as they have said. `explain` adds what they mean. */
+export function Tags({ truck, explain }: { truck: Pick<Truck, "body" | "insured" | "verified">; explain?: boolean }) {
   const body = truck.body ? BODIES[truck.body] : undefined;
-  const { insured } = truck;
-  if (!body && insured === null) return null;
+  const { insured, verified } = truck;
+  if (!verified && !body && insured === null) return null;
   return (
     <div className="tags">
       <div>
+        {verified && (
+          <span className="verified">
+            <Verified />
+            Баталгаажсан
+          </span>
+        )}
         {body && <span>{body.name}</span>}
         {insured !== null && (
           <span className={insured ? "good" : undefined}>
@@ -23,7 +36,7 @@ export function Tags({ truck, explain }: { truck: Pick<Truck, "body" | "insured"
           </span>
         )}
       </div>
-      {explain && <p>{[body?.detail, insured && "Даатгалын мэдээллийг жолооч өөрөө оруулсан."].filter(Boolean).join(" ")}</p>}
+      {explain && <p>{[verified && "Жолоочийн үнэмлэх, машины гэрчилгээг TeeverHub шалгасан.", body?.detail, insured && "Даатгалын мэдээллийг жолооч өөрөө оруулсан."].filter(Boolean).join(" ")}</p>}
     </div>
   );
 }
