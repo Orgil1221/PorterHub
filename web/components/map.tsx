@@ -6,7 +6,7 @@ import { offset, type Look, type MapView, type Point, type Trip, type TruckMarke
 
 export type { Point };
 
-// The 3D trucks are ready-made pictures of one model turned in steps; tools/trucks.mjs draws them.
+// The 3D trucks are ready-made pictures of one model turned in steps; tools/trucks.py draws them.
 const FRAMES = 48;
 const COLUMNS = 8;
 

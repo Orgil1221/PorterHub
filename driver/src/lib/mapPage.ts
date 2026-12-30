@@ -1,6 +1,6 @@
 // The map runs as a page inside a WebView: HiHi's map of Mongolia, or OpenStreetMap when there is no key or HiHi fails.
 // The app calls two functions: sheet(name, flat, tilted) hands over the pictures of a truck, show(trucks) sets the positions.
-// The trucks move and turn as on the website: web/components/map.tsx and map-hihi.ts. Pictures come from web/tools/trucks.mjs.
+// The trucks move and turn as on the website: web/components/map.tsx and map-hihi.ts. Pictures come from web/tools/trucks.py.
 const KEY = process.env.EXPO_PUBLIC_HIHI_KEY ?? '';
 // Test keys work only on HiHi's test servers.
 const SERVER = KEY.startsWith('hihi_pk_test_') ? 'dev-' : '';
