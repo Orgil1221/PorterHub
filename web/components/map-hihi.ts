@@ -1,5 +1,5 @@
 import { Map, Marker, Polyline } from "@hihimn/maps";
-import { truckModel } from "@/lib/types";
+import { truckModel, truckPicture } from "@/lib/types";
 import { setUpHihi } from "./hihi";
 import { FIT, FIT_ZOOM, ICON, GROUND, LINE, offset, tripBox, truckParts, type OpenMap } from "./map-view";
 
@@ -45,7 +45,7 @@ export const openMap: OpenMap = (box, { place, zoom, onMove, onTilt, onFail }) =
         const picture = new Image();
         fetched.set(type, picture);
         picture.onload = picture.onerror = slant;
-        picture.src = `/trucks/${type}-3d.webp`;
+        picture.src = truckPicture(type, "-3d");
       }
     }
     if (!closed) box.classList.toggle("slanted", pitch > SLANTED && [...fetched.values()].every((p) => p.complete));

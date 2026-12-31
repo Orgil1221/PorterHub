@@ -10,6 +10,8 @@ Writes public/trucks/*.webp. The driver app gets its own copy in driver/assets/t
 on its bed: *-full.webp. Each picture is a sheet of the same model turned in steps, so a phone only shows images and stays
 smooth with many trucks. The shapes are our own, measured from photos and the makers' published dimensions, without badges.
 """
+import hashlib
+import json
 import math
 import os
 import shutil
@@ -158,49 +160,77 @@ def bongo():
 
 
 def amjirgaa():
-    """Subaru Sambar Truck, as other Japanese kei trucks: 3395 x 1475 x 1885, wheelbase 1885, white with small single wheels."""
+    """Subaru Sambar Truck from 2014, the same truck as the Daihatsu Hijet: 3395 x 1475 x 1780, wheelbase 1900. White, with the
+    wheels far back under the doors, large clear lamps, a ribbed panel between them and a wide mouth in the bumper."""
     white = "#d9dcdf"
-    trim = (white, 0.3, 0, 0.12)
+    trim, seam = (white, 0.3, 0, 0.12), shade(white, 0.8)
     front, side, rear = Skin(-0.85, 0.85, 0, 1.95, white), Skin(0, 1.6, 0, 1.95, white), Skin(-0.85, 0.85, 0, 1.95, white)
-    front.poly([(-0.66, 1.08), (-0.3, 1.05), (0.3, 1.05), (0.66, 1.08), (0.67, 1.14), (0.585, 1.63), (0.53, 1.67), (-0.53, 1.67), (-0.585, 1.63), (-0.67, 1.14)], GLASS, 0.06, "#0d0f12", 0.018)
-    front.line([(-0.62, 0.93), (-0.3, 0.9), (0.3, 0.9), (0.62, 0.93)], width=0.011)
-    front.both("poly", [(0.42, 0.64), (0.4, 0.8), (0.46, 0.86), (0.8, 0.9), (0.8, 0.64)], LAMP, 0.1, "#3a3f45", 0.012)
-    front.both("poly", [(0.6, 0.66), (0.6, 0.85), (0.8, 0.88), (0.8, 0.66)], AMBER, 0.15)
+    front.poly([(-0.64, 1.15), (-0.3, 1.125), (0.3, 1.125), (0.64, 1.15), (0.655, 1.2), (0.565, 1.61), (0.52, 1.645), (-0.52, 1.645), (-0.565, 1.61), (-0.655, 1.2)], GLASS, 0.06, "#0d0f12", 0.018)
+    # The bonnet lid and the ribbed panel below it.
+    front.line([(-0.44, 0.985), (-0.2, 0.955), (0.2, 0.955), (0.44, 0.985)], width=0.013)
+    front.both("line", [(0.43, 0.83), (0.4, 0.585)], width=0.011)
+    for z in (0.855, 0.76, 0.665):
+        front.line([(-0.385, z), (0.385, z)], seam, 0.022)
+        front.line([(-0.385, z + 0.02), (0.385, z + 0.02)], "#eef0f2", 0.014)
+    # Lamps: a round reflector inside, the dark turn signal at the corner.
+    front.both("poly", [(0.42, 0.835), (0.445, 0.95), (0.5, 1.035), (0.8, 1.1), (0.8, 0.835)], "#d3dbe1", 0.08, "#2a2e33", 0.014)
     for s in (1, -1):
-        front.ellipse(s * 0.505, 0.74, 0.065, 0.065, "#9aa6b0", 0.06)
-    side.poly([(0.05, 0.66), (0.17, 0.66), (0.17, 0.87), (0.07, 0.85)], AMBER, 0.15, "#3a3f45", 0.012)
-    side.poly([(0.32, 1.09), (0.46, 1.06), (1.08, 1.08), (1.1, 1.12), (1.1, 1.64), (0.72, 1.64), (0.62, 1.58)], GLASS, 0.06, "#0d0f12", 0.02)
-    side.line([(0.29, 1.12), (0.27, 0.95), (0.29, 0.62), (0.31, 0.36)], width=0.011)
-    side.line([(1.155, 1.68), (1.165, 0.9), (1.165, 0.42), (0.95, 0.38)], width=0.011)
-    side.line([(0.3, 0.86), (1.3, 0.87)], shade(white, 0.85), 0.014)
-    side.poly([(0.98, 0.92), (1.11, 0.92), (1.11, 0.97), (0.98, 0.97)], "#24272b", 0.5)
-    rear.poly([(-0.5, 1.14), (0.5, 1.14), (0.52, 1.2), (0.49, 1.58), (-0.49, 1.58), (-0.52, 1.2)], GLASS, 0.06, "#0d0f12", 0.022)
+        front.ellipse(s * 0.545, 0.93, 0.078, 0.078, "#8b97a1", 0.05)
+        front.ellipse(s * 0.545, 0.93, 0.05, 0.05, "#e8eef2", 0.05)
+    front.both("poly", [(0.645, 0.86), (0.645, 1.04), (0.8, 1.075), (0.8, 0.86)], "#4a4f55", 0.12)
+    front.both("line", [(0.74, 0.82), (0.74, 0.3)], width=0.008)
+    side.poly([(0.0, 0.835), (0.185, 0.85), (0.19, 1.115), (0.1, 1.09), (0.0, 1.07)], "#d3dbe1", 0.08, "#2a2e33", 0.014)
+    side.poly([(0.06, 0.865), (0.15, 0.87), (0.155, 1.06), (0.07, 1.04)], "#3a3f45", 0.12)
+    side.poly([(0.09, 0.92), (0.14, 0.92), (0.14, 0.98), (0.09, 0.98)], AMBER, 0.15)
+    side.line([(0.185, 0.84), (0.185, 0.24)], width=0.01)
+    # The door: its window comes to a point at the front, the panel is cut round the wheel arch.
+    side.poly([(0.27, 1.13), (0.45, 1.135), (1.18, 1.205), (1.2, 1.24), (1.17, 1.6), (1.13, 1.64), (0.76, 1.64), (0.66, 1.6)], GLASS, 0.06, "#0d0f12", 0.02)
+    side.line([(0.62, 1.68), (0.235, 1.14), (0.195, 1.11)], width=0.01)
+    side.line([(1.245, 1.69), (1.275, 1.2), (1.275, 0.62), (1.2, 0.5)], width=0.013)
+    side.line([(0.44, 0.6), (0.54, 0.7), (0.7, 0.765), (0.98, 0.765), (1.12, 0.7), (1.21, 0.56)], seam, 0.024)
+    side.line([(0.45, 0.635), (0.55, 0.725), (0.7, 0.785), (0.98, 0.785)], "#eef0f2", 0.014)
+    side.poly([(1.1, 1.045), (1.23, 1.05), (1.23, 1.09), (1.1, 1.085)], "#2b2e33", 0.4)
+    side.ellipse(1.2, 0.975, 0.012, 0.012, "#2b2e33", 0.4)
+    rear.poly([(-0.52, 1.14), (0.52, 1.14), (0.55, 1.19), (0.51, 1.58), (-0.51, 1.58), (-0.55, 1.19)], GLASS, 0.06, "#0d0f12", 0.022)
     shell([
-        (0.32, 0.07, 1.30, 0.725, 0.1, 0.18, 0.02, 0.04), (0.5, 0.03, 1.30, 0.735, 0.12, 0.2, 0.03, 0.05), (0.75, 0.03, 1.30, 0.7375, 0.13, 0.2, 0.035, 0.05),
-        (0.95, 0.075, 1.30, 0.736, 0.14, 0.18, 0.04, 0.05), (1.08, 0.13, 1.295, 0.73, 0.14, 0.14, 0.045, 0.05), (1.35, 0.32, 1.285, 0.695, 0.13, 0.12, 0.05, 0.06),
-        (1.64, 0.53, 1.265, 0.65, 0.13, 0.12, 0.045, 0.08), (1.73, 0.62, 1.23, 0.61, 0.15, 0.14, 0.04, 0.1), (1.78, 0.8, 1.12, 0.5, 0.15, 0.15, 0.02, 0.14),
-    ], front, side, rear, arches=[(0.58, 0.27, 0.335)])
-    both(lambda s: arch(0.58, 0.27, 0.34, s * 0.722, trim, 0, 184, 0.016, 0.01))
+        (0.3, 0.05, 1.33, 0.725, 0.15, 0.2, 0.04, 0.03), (0.42, 0.02, 1.33, 0.7345, 0.16, 0.22, 0.045, 0.03), (0.62, 0.02, 1.33, 0.7375, 0.16, 0.22, 0.045, 0.04),
+        (0.8, 0.045, 1.33, 0.7375, 0.17, 0.2, 0.05, 0.04), (0.98, 0.08, 1.33, 0.7365, 0.17, 0.18, 0.055, 0.04), (1.12, 0.15, 1.33, 0.73, 0.16, 0.14, 0.055, 0.04),
+        (1.35, 0.33, 1.32, 0.695, 0.15, 0.12, 0.055, 0.05), (1.62, 0.54, 1.3, 0.645, 0.14, 0.12, 0.05, 0.07), (1.7, 0.62, 1.27, 0.61, 0.15, 0.14, 0.045, 0.09), (1.75, 0.8, 1.16, 0.5, 0.15, 0.15, 0.02, 0.12),
+    ], front, side, rear, arches=[(0.84, 0.27, 0.335)])
+    both(lambda s: arch(0.84, 0.27, 0.34, s * 0.722, trim, -4, 184, 0.03, 0.016))
     low, corner = Skin(-0.85, 0.85, 0, 1, white), Skin(-0.1, 0.5, 0, 1, white)
-    low.poly([(-0.36, 0.34), (0.36, 0.34), (0.4, 0.44), (-0.4, 0.44)], "#17191c", 0.7)
-    low.both("poly", [(0.5, 0.37), (0.63, 0.38), (0.63, 0.45), (0.5, 0.45)], "#2a2d31", 0.6)
-    shell([(0.27, 0.03, 0.2, 0.7, 0.11, 0.2, 0.03, 0.02), (0.34, 0.0, 0.2, 0.73, 0.12, 0.22, 0.03, 0.02), (0.54, 0.0, 0.2, 0.737, 0.12, 0.22, 0.03, 0.02), (0.58, 0.025, 0.2, 0.735, 0.12, 0.22, 0.03, 0.02)], low, corner, corner, rows=20)
-    box(-0.02, 0.02, -0.165, 0.165, 0.46, 0.61, ("#eef0f2", 0.4), 0.004)
-    both(lambda s: mirror(0.42, 0.71, 1.12, 0.2, 0.12, BLACK, s=s, arm=0.05))
-    wiper(0.13, 0.05, 1.1, 0.45, 1.13, 0.7)
-    wiper(0.13, -0.45, 1.1, -0.05, 1.13, 0.7)
-    chassis(0.7, 3.3, 0.36, 0.5, 0.32)
-    box(2.72, 3.25, -0.4, 0.4, 0.3, 0.52, BLACK, 0.03)
+    mouth = [(-0.4, 0.4), (0.4, 0.4), (0.43, 0.55), (-0.43, 0.55)]
+    low.poly(mouth, "#17191c", 0.7, "#c9cdd1", 0.012)
+    low.line([(-0.415, 0.475), (0.415, 0.475)], "#c9cdd1", 0.012)
+    for i in range(1, 6):
+        y = -0.42 + 0.14 * i
+        low.line([(y * 0.96, 0.4), (y, 0.55)], "#c9cdd1", 0.012)
+    low.both("line", [(0.47, 0.54), (0.56, 0.24)], seam, 0.016)
+    low.both("line", [(0.5, 0.56), (0.72, 0.6)], seam, 0.014)
+    shell([(0.21, 0.05, 0.24, 0.69, 0.15, 0.22, 0.04, 0.02), (0.27, 0.01, 0.24, 0.725, 0.16, 0.24, 0.045, 0.02), (0.42, 0.0, 0.24, 0.737, 0.16, 0.24, 0.045, 0.02), (0.55, 0.005, 0.24, 0.739, 0.16, 0.24, 0.045, 0.02), (0.59, 0.025, 0.24, 0.737, 0.16, 0.24, 0.045, 0.02)],
+          low, corner, corner, rows=24)
+    box(-0.025, 0.01, -0.165, 0.165, 0.235, 0.385, ("#eef0f2", 0.4), 0.004)
+    both(lambda s: mirror(0.44, 0.71, 1.12, 0.2, 0.13, BLACK, s=s, arm=0.05, thick=0.1))
+    wiper(0.14, 0.0, 1.155, 0.42, 1.2, 0.7)
+    wiper(0.14, -0.5, 1.155, -0.06, 1.2, 0.7)
+    chassis(0.9, 3.3, 0.36, 0.52, 0.32)
+    box(1.75, 2.3, -0.3, 0.3, 0.27, 0.5, BLACK, 0.04)
     for s in (1, -1):
-        wheel(0.58, s, 0.71, 0.265, 0.14, face="steel", rim=0.6)
-        wheel(2.465, s, 0.71, 0.265, 0.14, face="steel", rim=0.6)
-        mudguard(2.465, 0.265, s * 0.55, s * 0.72, 0.05)
-        box(1.5, 1.95, s * 0.7, s * 0.45, 0.38, 0.55, BLACK, 0.02)
-        box(3.33, 3.36, s * 0.46, s * 0.7, 0.47, 0.57, (RED, 0.2, 0, 0.6), 0.008)
-        box(3.33, 3.365, s * 0.46, s * 0.54, 0.47, 0.57, (AMBER, 0.2, 0, 0.6), 0.008)
-    flatbed(1.4, 3.375, 0.715, 0.66, 0.945, white, "#c4cacf", frame=1.66, grooves=(0.2, 0.5, 0.72), hinges=4, cap=False, planks=0.12, low=0.06)
-    box(3.34, 3.36, -0.165, 0.165, 0.42, 0.56, ("#eef0f2", 0.4), 0.004)
-    return {"length": 3.395, "load": (1.45, 3.33, 0.68, 0.66, 0.945)}
+        wheel(0.84, s, 0.72, 0.27, 0.145, face="steel", rim=0.62)
+        wheel(2.74, s, 0.715, 0.27, 0.145, face="steel", rim=0.62)
+        mudguard(2.74, 0.27, s * 0.55, s * 0.715, 0.05)
+        box(3.02, 3.04, s * 0.55, s * 0.71, 0.24, 0.52, BLACK, 0.004)
+        box(1.37, 1.45, s * 0.5, s * 0.7, 0.36, 0.64, trim, 0.012)
+        box(1.55, 2.2, s * 0.66, s * 0.4, 0.36, 0.56, BLACK, 0.03)
+        # The rear: a lamp under each corner of the bed, on the cross member with the plate.
+        box(3.31, 3.335, s * 0.4, s * 0.705, 0.45, 0.6, BLACK, 0.008)
+        for a, b, colour in ((0.6, 0.695, RED), (0.505, 0.595, AMBER), (0.41, 0.5, "#e4e8ea")):
+            box(3.33, 3.352, s * a, s * b, 0.465, 0.585, (colour, 0.2, 0, 0.6), 0.006)
+        box(1.5, 1.52, s * 0.66, s * 0.7, 0.6, 0.64, BLACK)
+    box(3.28, 3.325, -0.62, 0.62, 0.42, 0.6, trim, 0.012)
+    box(3.32, 3.345, -0.165, 0.165, 0.435, 0.575, ("#eef0f2", 0.4), 0.004)
+    flatbed(1.4, 3.385, 0.72, 0.66, 0.945, white, "#c4cacf", frame=1.56, grooves=(0.24, 0.31, 0.74), hinges=4, cap=False, planks=0.12, low=0.06)
+    return {"length": 3.395, "load": (1.45, 3.34, 0.68, 0.66, 0.945)}
 
 
 def cab_sides(side, body, *, front, back, low, waist, top, lean, wheel, handle):
@@ -462,9 +492,14 @@ def shoot(rig, camera, heading, size, across_m, tilt, ground, slanted=False, sam
 
 
 def clean(picture):
-    """Takes off the faint haze around the shadow, which would show as a square on the map and triple the size of the file."""
-    *color, alpha = picture.split()
-    return Image.merge("RGBA", (*color, alpha.point(lambda a: max(0, round((a - 22) * 255 / 233)))))
+    """Takes off the faint haze around the shadow, which would show as a square on the map and triple the size of the file.
+    A long truck's shadow reaches past the picture: there it fades out instead of ending in a straight line."""
+    pixels = np.array(picture).astype(float)
+    alpha = np.clip((pixels[..., 3] - 22) * 255 / 233, 0, 255)
+    fade = np.clip((picture.width - 1 - np.arange(picture.width)) / (picture.width * 0.16), 0, 1)
+    shadow = (pixels[..., :3].max(axis=2) < 30) & (alpha < 200)
+    pixels[..., 3] = np.where(shadow, alpha * (fade * fade * (3 - 2 * fade)), alpha)
+    return Image.fromarray(pixels.round().astype(np.uint8), "RGBA")
 
 
 def build(name, loaded):
@@ -495,6 +530,13 @@ def look(name):
 
 WEB = Path(__file__).resolve().parent.parent / "public/trucks"
 APP = Path(__file__).resolve().parent.parent.parent / "driver/assets/trucks"
+VERSION = Path(__file__).resolve().parent.parent / "lib/truck-pictures.json"
+
+
+def stamp():
+    """Goes into the pictures' addresses on the site, so that a page never shows an old picture beside a new one."""
+    digest = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(WEB.glob("*.webp")))).hexdigest()
+    VERSION.write_text(json.dumps({"version": digest[:8]}) + "\n")
 
 
 def draw(name, loaded):
@@ -534,6 +576,7 @@ def main():
                 running.append(subprocess.Popen(waiting.pop(0), stdout=subprocess.DEVNULL))
             running[0].wait()
             failed |= running.pop(0).returncode != 0
+        stamp()
         sys.exit(failed)
 
 
