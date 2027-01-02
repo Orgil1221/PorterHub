@@ -29,3 +29,5 @@ create publication supabase_realtime;
 
 -- Nightly jobs do not run in the demo.
 create function cron.schedule(text, text, text) returns bigint language sql as $$ select 0::bigint $$;
+
+alter table storage.objects add column created_at timestamptz default now();

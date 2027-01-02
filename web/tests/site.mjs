@@ -76,6 +76,18 @@ assert.equal((await boss("POST", "admin/drivers", { driver: driver.id, approval:
 assert.equal((await boss("GET", "admin/summary")).body.approved >= 1, true);
 for (const page of ["types", "reports", "messages", "ads"]) assert.equal((await boss("GET", `admin/${page}`)).status, 200, page);
 
+// A reported voice message: the admin plays it, and removing it removes the file.
+const recording = `${driver.id}/voice.m4a`;
+const voices = admin.storage.from("voice-messages");
+ok(await driver.client.storage.from("voice-messages").upload(recording, new Uint8Array([1, 2, 3]), { contentType: "audio/mp4" }));
+const spoken = ok(await driver.client.from("messages").insert({ driver_id: driver.id, body: "", audio_path: recording, audio_seconds: 2 }).select("id").single());
+ok(await driver.client.rpc("report_message", { p_message: spoken.id }));
+const reported = (await boss("GET", "admin/messages")).body.find((m) => m.id === spoken.id);
+assert.equal((await fetch(reported.audio)).status, 200, "the admin can listen");
+assert.equal((await boss("POST", "admin/messages", { message: spoken.id, remove: true })).status, 200);
+assert.equal(ok(await voices.list(driver.id)).length, 0, "the recording is gone");
+assert.ok(!(await boss("GET", "admin/messages")).body.some((m) => m.id === spoken.id), "and the message");
+
 ok(await driver.client.rpc("set_status", { p_status: "free" }));
 ok(await driver.client.rpc("update_location", { p_lat: 47.9185, p_lng: 106.9176 }));
 

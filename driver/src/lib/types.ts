@@ -75,4 +75,28 @@ export type MyOrder = Omit<OpenOrder, 'id' | 'created_at' | 'away_m'> & {
   to_lng: number;
 };
 
-export type Message = { id: number; driver_id: string; author_name: string; body: string; created_at: string };
+/** A chat message. A voice message has an empty body and a recording instead. */
+export type Message = {
+  id: number;
+  driver_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+  group_id: number | null;
+  audio_path: string | null;
+  audio_seconds: number | null;
+  audio_levels: number[] | null; // loudness over time, 0 to 100
+  message_reactions: { driver_id: string; emoji: string }[];
+};
+
+/** The chat of all drivers has no id, name or list of members. */
+export type ChatRoom = {
+  id: number | null;
+  name: string | null;
+  emoji: string | null;
+  owner_id: string | null;
+  members: string[] | null;
+  last_message: number | null;
+};
+
+export type ChatDriver = { id: string; name: string; vehicle_type: string };

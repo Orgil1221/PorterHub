@@ -7,8 +7,8 @@ import { explain, supabase } from '../lib/supabase';
 import { SEEN_AD } from '../lib/tracking';
 import type { Ad, Driver, VehicleType } from '../lib/types';
 import { colors, styles } from '../ui';
+import { ChatTab } from '../chat/ChatTab';
 import { AdsTab } from './AdsTab';
-import { ChatTab } from './ChatTab';
 import { MapTab } from './MapTab';
 import { ProfileTab } from './ProfileTab';
 

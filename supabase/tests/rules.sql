@@ -152,6 +152,99 @@ do $$ begin
 end $$;
 set local role authenticated;
 
+-- Chat groups: only members read and write them. D is an approved driver who stays outside.
+reset role;
+insert into auth.users (id, aud, role, phone, phone_confirmed_at) values
+  ('00000000-0000-0000-0000-00000000000d', 'authenticated', 'authenticated', '97688000004', now());
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
+select public.save_profile('Dulam', 'porter', '', '4321УБА', null, 'v1');
+select pg_temp.fails_with($$select public.create_group('Яармаг', '🚚', '{}')$$, 'not_approved');
+do $$ begin assert not exists (select 1 from public.chat_rooms()) and not exists (select 1 from public.chat_drivers()), 'no chat before approval'; end $$;
+set local role service_role;
+select public.set_approval('00000000-0000-0000-0000-00000000000d', 'approved');
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select pg_temp.fails_with($$select public.create_group('x', '🚚', '{}')$$, 'chat_groups_name_check');
+select set_config('test.group', public.create_group(' Яармаг ', '🚚', array['00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000c']::uuid[])::text, true);
+do $$ begin
+  assert (select name || cardinality(members) from public.chat_rooms() where id is not null) = 'Яармаг2', 'the group has the two approved drivers';
+  assert (select id is null from public.chat_rooms() limit 1), 'the chat of all drivers comes first';
+end $$;
+select pg_temp.fails_with($$select * from public.chat_members$$, 'permission denied');
+select pg_temp.fails_with($$select * from public.chat_groups$$, 'permission denied');
+insert into public.messages (driver_id, body, group_id) values (auth.uid(), 'Нууц', current_setting('test.group')::bigint);
+select set_config('test.secret', (select id::text from public.messages where body = 'Нууц'), true);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert exists (select 1 from public.messages where body = 'Нууц'), 'a member reads the group'; end $$;
+insert into public.message_reactions (message_id, driver_id, emoji) values (current_setting('test.secret')::bigint, auth.uid(), '👍');
+select pg_temp.fails_with($$insert into public.message_reactions (message_id, driver_id, emoji) values (current_setting('test.secret')::bigint, auth.uid(), 'abc')$$, 'check');
+select pg_temp.fails_with($$insert into public.message_reactions (message_id, driver_id, emoji) values (current_setting('test.secret')::bigint, '00000000-0000-0000-0000-00000000000a', '🔥')$$, 'row-level security');
+select pg_temp.fails_with($$select public.leave_group(current_setting('test.group')::bigint, '00000000-0000-0000-0000-00000000000a')$$, 'not_owner');
+
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
+do $$ begin
+  assert not exists (select 1 from public.messages where body = 'Нууц'), 'an outsider does not read the group';
+  assert not exists (select 1 from public.message_reactions), 'nor its reactions';
+  assert (select count(*) from public.chat_rooms()) = 1, 'nor knows that it exists';
+end $$;
+select pg_temp.fails_with($$insert into public.messages (driver_id, body, group_id) values (auth.uid(), 'hi', current_setting('test.group')::bigint)$$, 'row-level security');
+select pg_temp.fails_with($$insert into public.message_reactions (message_id, driver_id, emoji) values (current_setting('test.secret')::bigint, auth.uid(), '👍')$$, 'row-level security');
+select pg_temp.fails_with($$select public.add_to_group(current_setting('test.group')::bigint, array[auth.uid()])$$, 'group_not_found');
+select pg_temp.fails_with($$select public.leave_group(current_setting('test.group')::bigint)$$, 'group_not_found');
+select public.report_message(current_setting('test.secret')::bigint);
+reset role;
+do $$ begin assert not exists (select 1 from public.message_reports where message_id = current_setting('test.secret')::bigint), 'a report needs the message in view'; end $$;
+
+-- Voice: the file sits in the sender's folder, only people in the chat hear it, and a sent one cannot be swapped.
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+insert into storage.objects (bucket_id, name) values ('voice-messages', '00000000-0000-0000-0000-00000000000a/v1.m4a');
+select pg_temp.fails_with($$insert into storage.objects (bucket_id, name) values ('voice-messages', '00000000-0000-0000-0000-00000000000b/v1.m4a')$$, 'row-level security');
+select pg_temp.fails_with($$insert into public.messages (driver_id, body, audio_path, audio_seconds) values (auth.uid(), '', '00000000-0000-0000-0000-00000000000b/v1.m4a', 3)$$, 'row-level security');
+select pg_temp.fails_with($$insert into public.messages (driver_id, body, audio_path) values (auth.uid(), '', '00000000-0000-0000-0000-00000000000a/v1.m4a')$$, 'messages_content');
+select pg_temp.fails_with($$insert into public.messages (driver_id, body) values (auth.uid(), '')$$, 'messages_content');
+insert into public.messages (driver_id, body, group_id, audio_path, audio_seconds, audio_levels)
+  values (auth.uid(), '', current_setting('test.group')::bigint, '00000000-0000-0000-0000-00000000000a/v1.m4a', 3, '{10,90}');
+do $$ begin assert public.is_sent_voice('00000000-0000-0000-0000-00000000000a/v1.m4a') and not public.may_add_voice('00000000-0000-0000-0000-00000000000a/v1.m4a'), 'sent is final'; end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert (select count(*) from storage.objects where bucket_id = 'voice-messages') = 1, 'a member hears it'; end $$;
+select public.report_message((select id from public.messages where audio_path is not null));
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
+do $$ begin assert not exists (select 1 from storage.objects where bucket_id = 'voice-messages'), 'an outsider does not'; end $$;
+set local role anon;
+do $$ begin assert not exists (select 1 from storage.objects where bucket_id = 'voice-messages'), 'nor does a visitor'; end $$;
+set local role service_role;
+do $$ begin assert (select audio_path || group_name from public.reported_messages() where audio_path is not null) = '00000000-0000-0000-0000-00000000000a/v1.m4aЯармаг', 'the admin can listen'; end $$;
+
+-- The owner removes a member, who then loses the group; a leaving owner passes it on.
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.leave_group(current_setting('test.group')::bigint, '00000000-0000-0000-0000-00000000000b');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  assert not exists (select 1 from public.messages where group_id is not null), 'removed members read nothing';
+  assert not exists (select 1 from storage.objects where bucket_id = 'voice-messages'), 'and hear nothing';
+end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select public.add_to_group(current_setting('test.group')::bigint, array['00000000-0000-0000-0000-00000000000b']::uuid[]);
+select public.leave_group(current_setting('test.group')::bigint);
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert (select owner_id = auth.uid() from public.chat_rooms() where id is not null), 'the next member owns the group'; end $$;
+do $$ begin for i in 1..9 loop perform public.create_group('Бүлэг ' || i, '📦', null); end loop; end $$;
+select pg_temp.fails_with($$select public.create_group('Бүлэг', '📦', null)$$, 'too_many_groups');
+-- Deleting the account passes groups on as well, and takes the driver's messages.
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000d');
+select set_config('test.group2', public.create_group('Дархан', '📦', array['00000000-0000-0000-0000-00000000000b']::uuid[])::text, true);
+select public.delete_account();
+reset role;
+do $$ begin
+  assert (select owner_id from public.chat_groups where id = current_setting('test.group2')::bigint) = '00000000-0000-0000-0000-00000000000b', 'the group lives on';
+end $$;
+delete from public.messages where group_id is not null;
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+
 -- Customer codes are forgotten after 30 days; the calls themselves still count.
 reset role;
 insert into public.calls (driver_id, caller_hash, ip_hash, created_at) values

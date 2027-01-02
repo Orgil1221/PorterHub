@@ -96,6 +96,9 @@ export type AdminReport = {
 export type AdminMessage = {
   id: number;
   body: string;
+  /** Where to play a voice message; its body is empty. */
+  audio: string | null;
+  group_name: string | null;
   created_at: string;
   reports: number;
   driver_id: string;
