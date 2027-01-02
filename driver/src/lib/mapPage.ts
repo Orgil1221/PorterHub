@@ -130,7 +130,7 @@ function hihiMap() {
       } };
     },
     busy: function () { return false; },
-    line: function (path, color, width, dashed) { return new maps.Polyline({ path: path, color: color, width: width, dashed: dashed }).addTo(map); },
+    line: function (path, color, width) { return new maps.Polyline({ path: path, color: color, width: width }).addTo(map); },
     pin: function (p, element) { element.style.zIndex = '2'; return new maps.Marker({ position: p, element: element, anchor: 'center' }).addTo(map); },
     fit: function (s, w, n, e, pad) { map.fitBounds([w, s, e, n], { padding: pad, maxZoom: 15, duration: calm ? 0 : 600 }); },
     add: function (p, element, onClick) {
@@ -170,7 +170,7 @@ function osm() {
       go: function (p, z) { map.setView(p, Math.max(map.getZoom(), z)); },
       look: function () { return { up: 0, sizeAt: function () { return 1; } }; },
       busy: function () { return zooming; },
-      line: function (path, color, width, dashed) { return L.polyline(path, { color: color, weight: width, dashArray: dashed ? '2 12' : null, interactive: false }).addTo(map); },
+      line: function (path, color, width) { return L.polyline(path, { color: color, weight: width, interactive: false }).addTo(map); },
       pin: function (p, element) { return L.marker(p, { icon: L.divIcon({ className: '', html: element, iconSize: [0, 0] }), interactive: false, keyboard: false, zIndexOffset: 2000 }).addTo(map); },
       fit: function (s, w, n, e, pad) { map.fitBounds([[s, w], [n, e]], { paddingTopLeft: [pad.left, pad.top], paddingBottomRight: [pad.right, pad.bottom], maxZoom: 16, animate: !calm }); },
       add: function (p, element, onClick) {
@@ -256,7 +256,7 @@ function show(trucks) {
   if (view && me && following && !(before && before.lat === me.lat && before.lng === me.lng)) view.go(me, 14);
 }
 
-// The order on the map. The way by road comes from HiHi; without it a dotted line only joins the two ends.
+// The order on the map. The way by road comes from HiHi; without it only the two ends are drawn, never a straight line.
 var trip = null, parts = [], ways = {}, fitted = false, NEAR_M = 60000;
 function showTrip(next) {
   var same = trip && next && trip.key === next.key, had = trip;
@@ -294,8 +294,7 @@ function drawTrip() {
   parts = [];
   if (!trip) return;
   var way = ways[wayKey(trip)];
-  if (way) parts.push(view.line(way, '#ffffff', 9, false), view.line(way, '#1d4fc4', 5, false));
-  else parts.push(view.line([trip.from, trip.to], '#1d4fc4', 4, true));
+  if (way) parts.push(view.line(way, '#ffffff', 9), view.line(way, '#1d4fc4', 5));
   // The names go outwards, above the northern end and below the southern one, so they never cover each other.
   var fromUpper = trip.from.lat >= trip.to.lat;
   parts.push(view.pin(trip.to, pinFor('to', trip.to, !fromUpper, trip.exact)), view.pin(trip.from, pinFor('from', trip.from, fromUpper, trip.exact)));
