@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { listed, readKnown, writeKnown, type Known } from "@/lib/known";
-import { truckModel, type MyTruck, type Truck } from "@/lib/types";
+import { truckPicture, type MyTruck, type Truck } from "@/lib/types";
 import type { Point } from "./map-view";
 
 const REFRESH_MS = 15_000;
@@ -145,7 +145,7 @@ export function KnownList({
       <li key={d.id}>
         <button disabled={!truck} onClick={() => truck && onOpen(truck)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="photo" src={truck?.photo ?? `/trucks/${truckModel(d.vehicle_type)}-photo.webp`} alt="" />
+          <img className="photo" src={truck?.photo ?? truckPicture(d.vehicle_type, "-photo")} alt="" />
           <span className="who">
             <strong>{truck?.name ?? d.name}</strong>
             <small>{[typeName(d.vehicle_type), d.vehicle_model].filter(Boolean).join(", ")}</small>
