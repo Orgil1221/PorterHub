@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, Pressable, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
-import { SEEN_AD } from '../lib/tracking';
+import { SEEN_AD, SKIP_ACTION } from '../lib/tracking';
 import type { Ad, Driver, VehicleType } from '../lib/types';
 import { colors, styles } from '../ui';
 import { AdsTab } from './AdsTab';
@@ -70,17 +70,21 @@ export function MainScreen({ driver, types, reload, onEdit }: Props) {
   }, [tab]);
 
   // Orders and calls are answered on the map tab; cargo ads have their own.
+  const [asked, setAsked] = useState<{ order: number } | null>(null); // a new object each time, so the same order can be asked for twice
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener(({ notification }) =>
-      setTab(notification.request.content.data?.ads ? 'ads' : 'map'),
-    );
+    const sub = Notifications.addNotificationResponseReceivedListener(({ actionIdentifier, notification }) => {
+      if (actionIdentifier === SKIP_ACTION) return;
+      const { ads, order } = notification.request.content.data ?? {};
+      if (typeof order === 'number') setAsked({ order });
+      setTab(ads ? 'ads' : 'map');
+    });
     return () => sub.remove();
   }, []);
 
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
-        {tab === 'map' && <MapTab driver={driver} types={types} reload={reload} />}
+        {tab === 'map' && <MapTab driver={driver} types={types} reload={reload} asked={asked} />}
         {tab === 'ads' && <AdsTab ads={ads} types={types} error={adsError} reload={loadAds} />}
         {tab === 'chat' && <ChatTab driverId={driver.id} />}
         {tab === 'profile' && <ProfileTab driver={driver} types={types} onEdit={onEdit} />}

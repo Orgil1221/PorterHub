@@ -8,6 +8,7 @@ const ME = '00000000-0000-4000-8000-000000000001';
 const CENTER = { lat: 47.9189, lng: 106.9176 };
 const APPROVAL_MS = 15_000;
 const ORDER_AFTER_MS = 10_000;
+const NEXT_ORDER_AFTER_MS = 30_000;
 const CALL_AFTER_MS = 60_000;
 const REMIND_AFTER_MS = 60_000;
 
@@ -32,10 +33,10 @@ let savedAt = 0;
 let position = CENTER;
 let freeSince = 0;
 let call: { id: number; created_at: string } | null = null;
-let offered: (OpenOrder & Omit<MyOrder, 'agreed'>) | null = null;
+let offered: OpenOrder[] = [];
+let given = 0; // how many of DEMO_ORDERS have come since the driver went on duty
 let mine: MyOrder | null = null;
-let lastFree = 0; // each time on duty brings one order
-let lastId = 100;
+let lastId = Math.floor(Date.now() / 1000); // the phone remembers which orders it has shown, so each start needs new numbers
 
 const others: FleetTruck[] = (
   [
@@ -75,27 +76,46 @@ function setStatus(status: Status) {
   if (!me) return;
   me = { ...me, status };
   freeSince = status === 'free' ? Date.now() : 0;
-  if (status !== 'free') offered = null;
+  offered = [];
+  given = 0;
   if (status !== 'busy' && mine?.agreed) mine = null;
 }
 
 const TRIP_PRICES: Record<string, [number, number]> = { porter: [100_000, 150_000], bongo: [100_000, 150_000], amjirgaa: [70_000, 80_000] };
 const HELPER_PRICE = 50_000;
 
-/** One order comes shortly after the driver goes on duty. */
-function openOrder() {
-  if (me && !offered && !mine && freeSince && freeSince !== lastFree && Date.now() - freeSince > ORDER_AFTER_MS) {
-    lastFree = freeSince;
-    const id = ++lastId;
+const DEMO_ORDERS = [
+  {
+    from_label: 'Сансарын үйлчилгээний төв', to_label: 'Яармаг, Нүхт', helpers: 1, cargo: 'Буйдан, хөргөгч, 10 хайрцаг. 5 давхар, лифттэй',
+    distance_m: 14_200, from_lat: 47.9226, from_lng: 106.9391, to_lat: 47.8702, to_lng: 106.8203,
+  },
+  {
+    from_label: 'Нарантуул зах', to_label: '3-р хороолол', helpers: 0, cargo: 'Шалны хулдаас, 6 боодол',
+    distance_m: 8_100, from_lat: 47.9096, from_lng: 106.9497, to_lat: 47.9207, to_lng: 106.8724,
+  },
+  {
+    from_label: '100 айл', to_label: 'Зайсан', helpers: 2, cargo: 'Айлын нүүдэл: ор, шүүгээ, угаалгын машин',
+    distance_m: 7_300, from_lat: 47.9346, from_lng: 106.9195, to_lat: 47.8868, to_lng: 106.9120,
+  },
+];
+
+/** The first order comes shortly after the driver goes on duty, the others follow. */
+function openOrders() {
+  if (!me || mine || !freeSince) return [];
+  while (given < DEMO_ORDERS.length && Date.now() - freeSince > ORDER_AFTER_MS + given * NEXT_ORDER_AFTER_MS) {
+    const order = DEMO_ORDERS[given++];
     const prices = TRIP_PRICES[me.vehicle_type];
-    offered = {
-      id, call_id: id, created_at: new Date().toISOString(), phone: '00000000', away_m: 1200, distance_m: 8400,
-      from_label: 'Сансарын үйлчилгээний төв', to_label: 'Яармаг, Нүхт', helpers: 1, cargo: 'Буйдан, хөргөгч, 10 хайрцаг. 5 давхар, лифттэй',
-      price_from: prices ? prices[0] + HELPER_PRICE : null, price_to: prices ? prices[1] + HELPER_PRICE : null,
-      from_lat: 47.9226, from_lng: 106.9391, to_lat: 47.8702, to_lng: 106.8203,
-    };
+    const extra = order.helpers * HELPER_PRICE;
+    offered.push({
+      ...order, id: ++lastId, created_at: new Date().toISOString(), away_m: 0,
+      price_from: prices ? prices[0] + extra : null, price_to: prices ? prices[1] + extra : null,
+    });
   }
-  return offered;
+  const away = (o: (typeof DEMO_ORDERS)[number]) =>
+    Math.hypot((o.from_lat - position.lat) * 111_320, (o.from_lng - position.lng) * 74_600);
+  return offered
+    .map((o) => ({ ...o, away_m: Math.round(away(o as OpenOrder & (typeof DEMO_ORDERS)[number]) / 100) * 100 }))
+    .sort((a, b) => a.away_m - b.away_m);
 }
 
 /** One customer calls a little after the driver goes on duty. */
@@ -124,10 +144,13 @@ const functions: Record<string, (args: Args) => unknown> = {
     const open = currentCall();
     return open && Date.now() - Date.parse(open.created_at) > REMIND_AFTER_MS ? open.id : null;
   },
-  open_orders: () => (openOrder() ? [offered] : []),
-  take_order: () => {
-    if (offered) mine = { ...offered, agreed: false };
-    offered = null;
+  open_orders: openOrders,
+  take_order: (a) => {
+    const order = offered.find((o) => o.id === a.p_order);
+    if (!order) return;
+    const { away_m, id, created_at, ...rest } = order as Required<OpenOrder>; // as the server answers
+    mine = { ...rest, call_id: order.id, agreed: false, phone: '00000000' };
+    offered = offered.filter((o) => o !== order);
     days[29].calls += 1;
   },
   my_order: () => (mine ? [mine] : []),

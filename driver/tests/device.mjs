@@ -70,7 +70,16 @@ for (let i = 0; !shell('dumpsys', 'notification', '--noredact').includes('Шин
   assert.ok(i < 40, 'no notification about the order');
   await sleep(3000);
 }
-console.log('notification about the new order shown');
+const shown = shell('dumpsys', 'notification', '--noredact');
+for (const part of ['Хаанаас: Sansar', 'Хаашаа: Yarmag', 'Дэлгэрэнгүй', 'Өнгөрөөх']) assert.ok(shown.includes(part), `the notification lacks "${part}"`);
+console.log('notification about the new order shown, with both places and two buttons');
+shell('input', 'keyevent', 'KEYCODE_WAKEUP');
+shell('wm', 'dismiss-keyguard');
+shell('cmd', 'statusbar', 'expand-notifications');
+await sleep(4000);
+picture('notification');
+shell('cmd', 'statusbar', 'collapse');
+shell('input', 'keyevent', 'KEYCODE_SLEEP');
 
 // A customer called five minutes ago and the driver has not said how it went.
 const calledAt = new Date(Date.now() - 5 * 60_000).toISOString();
@@ -86,6 +95,8 @@ shell('input', 'keyevent', 'KEYCODE_WAKEUP');
 shell('wm', 'dismiss-keyguard');
 shell('monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1');
 await find(/^Шинэ захиалга$/);
+await find(/^Хаашаа/);
+await sleep(8000); // the map
 picture('order');
 await tap(/^Авах$/);
 await find(/^8811-2233 руу залгах$/);

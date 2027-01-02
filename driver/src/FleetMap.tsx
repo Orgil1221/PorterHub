@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { WebView } from 'react-native-webview';
 import { MAP_PAGE } from './lib/mapPage';
 import { loadSheet, sheetName } from './lib/trucks';
-import type { FleetTruck, VehicleType } from './lib/types';
+import type { FleetTruck, Trip, VehicleType } from './lib/types';
 
-type Props = { trucks: FleetTruck[]; me: string; types: VehicleType[] };
+type Props = { trucks: FleetTruck[]; me: string; types: VehicleType[]; trip: Trip | null };
+
+// "<" is escaped so that nothing a person typed can break out of the script.
+const script = (data: unknown) => JSON.stringify(data).replace(/</g, '\\u003c');
 
 const mapData = ({ trucks, me, types }: Props) =>
   trucks.map((t) => ({
@@ -24,13 +27,17 @@ export function FleetMap(props: Props) {
   const given = useRef({ page: 0, sheets: new Set<string>() });
   const [run, setRun] = useState(0);
   const trucks = mapData(props);
-  // "<" is escaped so that no driver name can break out of the script.
-  const json = JSON.stringify(trucks).replace(/</g, '\\u003c');
+  const json = script(trucks);
+  const trip = script(props.trip);
   const sheets = [...new Set(trucks.map((t) => t.sheet))].sort().join();
 
   useEffect(() => {
     if (page) web.current?.injectJavaScript(`window.show && show(${json}); true;`);
   }, [page, json]);
+
+  useEffect(() => {
+    if (page) web.current?.injectJavaScript(`window.showTrip && showTrip(${trip}); true;`);
+  }, [page, trip]);
 
   useEffect(() => {
     if (!page) return;

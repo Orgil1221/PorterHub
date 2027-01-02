@@ -210,7 +210,7 @@ select pg_temp.fails_with(format('select public.call_ad(%s)', current_setting('t
 -- Orders. Both drivers have a Bongo now: B is free near the pickup, A is free in another district.
 reset role;
 create function pg_temp.order_as(p_caller text) returns void language sql as $$
-  select public.create_order(p_caller, 'ip', 'bongo', 47.93, 106.99, 'Сансар', 47.87, 106.82, 'Яармаг', 8400, 150000, 200000, 1, 'Буйдан', '88112233');
+  select public.create_order(p_caller, 'ip', 'bongo', 47.93004, 106.99003, 'Сансар', 47.87, 106.82, 'Яармаг', 8400, 150000, 200000, 1, 'Буйдан', '88112233');
 $$;
 update public.drivers set vehicle_type = 'bongo' where id = '00000000-0000-0000-0000-00000000000a';
 set local role authenticated;
@@ -234,11 +234,13 @@ set local role authenticated;
 do $$ begin assert (select count(*) from public.open_orders()) = 1, 'the whole city sees it later'; end $$;
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
 do $$ begin assert (select from_label || helpers from public.open_orders()) = 'Сансар1', 'the near driver sees it'; end $$;
+do $$ begin assert (select from_lat = 47.93 and from_lng = 106.99 and to_lat = 47.87 and away_m % 100 = 0 from public.open_orders()), 'but only roughly where'; end $$;
 
 -- One driver takes it; the other cannot. A refusal offers it again, but not to the one who refused.
 select public.take_order(current_setting('test.order')::bigint);
 select pg_temp.fails_with($$select public.take_order(current_setting('test.order')::bigint)$$, 'finish_first');
 do $$ begin assert (select phone = '88112233' and not agreed from public.my_order()), 'the driver who took it sees the phone'; end $$;
+do $$ begin assert (select from_lat = 47.93004 and from_lng = 106.99003 from public.my_order()), 'and the exact place'; end $$;
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
 do $$ begin assert not exists (select 1 from public.open_orders()) and not exists (select 1 from public.my_order()), 'nobody else sees it'; end $$;
 select pg_temp.fails_with($$select public.take_order(current_setting('test.order')::bigint)$$, 'order_gone');

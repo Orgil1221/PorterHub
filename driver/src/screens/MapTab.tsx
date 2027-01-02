@@ -1,12 +1,13 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { AppState, Image, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, Image, Text, useWindowDimensions, View } from 'react-native';
 import { FleetMap } from '../FleetMap';
 import { explain, supabase } from '../lib/supabase';
-import { scheduleBusyReminder, sendCurrentPosition, startTracking, stopTracking } from '../lib/tracking';
+import { skipOrder, skippedOrders, tripOf } from '../lib/orders';
+import { announceOrders, scheduleBusyReminder, sendCurrentPosition, startTracking, stopTracking } from '../lib/tracking';
 import { truckPhoto } from '../lib/trucks';
 import type { Call, Driver, FleetTruck, MyOrder, OpenOrder, Status, VehicleType } from '../lib/types';
 import { Brand, Button, Choice, colors, Field, Notice, styles } from '../ui';
-import { MyOrderCard, OpenOrderCard } from './OrderCards';
+import { MyOrderCard, OpenOrderCard, WaitingOrders } from './OrderCards';
 
 const REFRESH_MS = 20_000;
 const ASK_ABOUT_CALLS_MS = 3 * 60 * 60 * 1000;
@@ -25,13 +26,15 @@ const NOW: Record<Status, { title: string; text: string; ground: string; color: 
 
 const NO_PERMISSION = 'Байршлын зөвшөөрөлгүйгээр хэрэглэгчид таныг харахгүй. Утасны тохиргооноос TeeverHub-д байршлыг зөвшөөрнө үү.';
 
-type Props = { driver: Driver; types: VehicleType[]; reload: () => Promise<void> };
+type Props = { driver: Driver; types: VehicleType[]; reload: () => Promise<void>; asked: { order: number } | null };
 
-export function MapTab({ driver, types, reload }: Props) {
+export function MapTab({ driver, types, reload, asked }: Props) {
   const [fleet, setFleet] = useState<FleetTruck[]>([]);
   const [call, setCall] = useState<Call | null>(null);
   const [orders, setOrders] = useState<OpenOrder[]>([]);
   const [skipped, setSkipped] = useState<number[]>([]);
+  const [shown, setShown] = useState<number | null>(asked?.order ?? null); // the order on the card; otherwise the nearest
+  const [putOff, setPutOff] = useState<number[]>([]); // seen, and folded away to get at the rest of the screen
   const [mine, setMine] = useState<MyOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -53,8 +56,10 @@ export function MapTab({ driver, types, reload }: Props) {
     ]);
     if (trucks.data) setFleet(trucks.data);
     if (calls.data) setCall(calls.data[0] ?? null);
+    setSkipped(await skippedOrders());
     if (open.data) setOrders(open.data);
     if (taken.data) setMine(taken.data[0] ?? null);
+    if (open.data) announceOrders(open.data).catch(console.warn); // sooner than with the next position
   }, []);
 
   useEffect(() => {
@@ -70,6 +75,14 @@ export function MapTab({ driver, types, reload }: Props) {
       sub.remove();
     };
   }, [refresh]);
+
+  // A tapped notification brings its order to the front.
+  useEffect(() => {
+    if (!asked) return;
+    setShown(asked.order);
+    setPutOff([]);
+    refresh();
+  }, [asked, refresh]);
 
   // Sharing stops when the phone restarts; pick it up again as soon as the app is opened.
   const onDuty = driver.status !== 'off';
@@ -120,6 +133,12 @@ export function MapTab({ driver, types, reload }: Props) {
 
   // While the driver is still agreeing on one order, others wait.
   const offered = mine ? [] : orders.filter((o) => !skipped.includes(o.id));
+  const chosen = offered.find((o) => o.id === shown && !putOff.includes(o.id));
+  const offer = chosen ?? offered.find((o) => !putOff.includes(o.id));
+  // It stays until the driver moves on: a nearer order must not slip under their finger.
+  useEffect(() => {
+    if (offer) setShown(offer.id);
+  }, [offer?.id]);
   const others = fleet.filter((t) => t.id !== driver.id);
   const free = others.filter((t) => t.status === 'free').length;
   const now = NOW[driver.status];
@@ -127,24 +146,27 @@ export function MapTab({ driver, types, reload }: Props) {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
-        <FleetMap trucks={fleet} me={driver.id} types={types} />
+        <FleetMap trucks={fleet} me={driver.id} types={types} trip={mine ? tripOf(mine) : offer ? tripOf(offer) : null} />
         <View style={{ position: 'absolute', top: 12, left: 16, pointerEvents: 'none' }}><Brand /></View>
       </View>
       <View style={[styles.sheet, { padding: 16, gap: 12 }]}>
         {mine ? (
-          <ScrollView style={{ flexGrow: 0, maxHeight: height * 0.62 }} keyboardShouldPersistTaps="handled">
-            <MyOrderCard key={mine.call_id} order={mine} onAnswer={(agreed, price) => answer(mine.call_id, agreed, price)} />
-          </ScrollView>
-        ) : offered.length ? (
-          <ScrollView style={{ flexGrow: 0, maxHeight: height * 0.5 }}>
-            <OpenOrderCard
-              key={offered[0].id}
-              order={offered[0]}
-              more={offered.length - 1}
-              onTake={() => take(offered[0])}
-              onSkip={() => setSkipped((ids) => [...ids, offered[0].id])}
-            />
-          </ScrollView>
+          <MyOrderCard key={mine.call_id} order={mine} maxHeight={height * 0.42} onAnswer={(agreed, price) => answer(mine.call_id, agreed, price)} />
+        ) : offer ? (
+          <OpenOrderCard
+            key={offer.id}
+            order={offer}
+            index={offered.indexOf(offer)}
+            count={offered.length}
+            maxHeight={height * 0.32}
+            onNext={() => {
+              setPutOff([]);
+              setShown(offered[(offered.indexOf(offer) + 1) % offered.length].id);
+            }}
+            onTake={() => take(offer)}
+            onSkip={async () => setSkipped(await skipOrder(offer.id))}
+            onLater={() => setPutOff(offered.map((o) => o.id))}
+          />
         ) : call ? (
           <CallQuestion key={call.id} call={call} onAnswer={(agreed, price) => answer(call.id, agreed, price)} />
         ) : (
@@ -156,9 +178,11 @@ export function MapTab({ driver, types, reload }: Props) {
             </View>
           </View>
         )}
+        {!mine && !offer && offered.length > 0 && <WaitingOrders count={offered.length} onOpen={() => setPutOff([])} />}
         {error !== '' && <Notice>{error}</Notice>}
-        <Choice options={STATUSES} value={driver.status} onChange={change} disabled={busy} />
-        {!mine && (
+        {/* An order needs the room, and an answer first. */}
+        {!offer && (!mine || mine.agreed) && <Choice options={STATUSES} value={driver.status} onChange={change} disabled={busy} />}
+        {!mine && !offer && (
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
             <Count color={colors.green}>{free} жолооч сул</Count>
             <Count color="#d97a00">{others.length - free} ачаатай</Count>

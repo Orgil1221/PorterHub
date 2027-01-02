@@ -50,7 +50,7 @@ export type Ad = {
   phone: string | null;
 };
 
-/** An order this driver could take. The customer's phone comes with taking it. */
+/** An order this driver could take. The customer's phone and the exact places come with taking it. */
 export type OpenOrder = {
   id: number;
   created_at: string;
@@ -62,6 +62,11 @@ export type OpenOrder = {
   price_to: number | null;
   helpers: number;
   cargo: string;
+  /** To within a street or so. Absent until the database has migration 20270102000020. */
+  from_lat?: number;
+  from_lng?: number;
+  to_lat?: number;
+  to_lng?: number;
 };
 
 /** The order this driver took: `agreed` is false until they have talked with the customer. */
@@ -74,5 +79,9 @@ export type MyOrder = Omit<OpenOrder, 'id' | 'created_at' | 'away_m'> & {
   to_lat: number;
   to_lng: number;
 };
+
+/** The two ends of an order, to show on the map. `exact` is false while the places are rounded. */
+export type Trip = { key: string; exact: boolean; from: TripEnd; to: TripEnd };
+export type TripEnd = { lat: number; lng: number; name: string };
 
 export type Message = { id: number; driver_id: string; author_name: string; body: string; created_at: string };
