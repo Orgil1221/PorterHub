@@ -42,9 +42,9 @@ def span(length):
     return max(7.4 * (length / 5.1) ** 0.6, length * 1.17)
 
 
-def porter():
-    """Hyundai Porter II, super cab with the long bed: 5155 x 1740 x 1970, wheelbase 2640."""
-    blue, grey = "#1a4f99", "#6d747c"  # the older one with a grey bumper, as most of them in Mongolia
+def porter(blue="#1a4f99", grey="#6d747c", bed="#5b7fa8"):
+    """Hyundai Porter II, super cab with the long bed: 5155 x 1740 x 1970, wheelbase 2640.
+    In blue with a grey bumper, as most of the older ones in Mongolia; logo.py paints it in other colours."""
     front, side, rear = Skin(-1, 1, 0, 2.1, blue), Skin(0, 2.3, 0, 2.1, blue), Skin(-1, 1, 0, 2.1, blue)
     # Windscreen, bonnet seams, lamps.
     front.poly([(-0.78, 1.27), (0.78, 1.27), (0.80, 1.36), (0.66, 1.84), (0.6, 1.88), (-0.6, 1.88), (-0.66, 1.84), (-0.80, 1.36)], GLASS, 0.06)
@@ -97,7 +97,7 @@ def porter():
         wheel(1.24, s, 0.84, 0.325, 0.195, face="steel")
         wheel(3.88, s, 0.83, 0.3, 0.145, pair=True, face="dish")
         mudguard(3.88, 0.3, s * 0.48, s * 0.84)
-    flatbed(2.2, 5.13, 0.835, 0.78, 1.08, blue, "#5b7fa8", frame=1.97)
+    flatbed(2.2, 5.13, 0.835, 0.78, 1.08, blue, bed, frame=1.97)
     tail(5.12, 0.835, 0.58)
     return {"length": 5.155, "load": (2.25, 5.08, 0.8, 0.78, 1.08)}
 

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "demo": "node demo/start.mjs",
-    "trucks": "python3 tools/trucks.py"
+    "trucks": "python3 tools/trucks.py",
+    "logo": "python3 tools/logo.py"
   },
   "dependencies": {
     "@hihimn/maps": "^1.0.0",
