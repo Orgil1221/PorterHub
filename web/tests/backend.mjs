@@ -74,11 +74,47 @@ await new Promise((r) => setTimeout(r, 5000));
 assert.deepEqual(heard.map((m) => [m.author_name, m.body]), [["Бат", "Сайн уу"]], "an approved driver hears the chat live");
 assert.equal(overheard.length, 0, "an unapproved driver hears nothing");
 
+// A group with a voice message: its members hear it live and can play it, an approved driver outside the group cannot.
+const outsider = pending;
+assert.ifError((await admin.rpc("set_approval", { p_driver: outsider.id, p_approval: "approved" })).error);
+const made = await bat.client.rpc("create_group", { p_name: "Яармаг", p_emoji: "🚚", p_members: [dorj.id] });
+assert.ifError(made.error);
+const voice = (d) => d.client.storage.from("voice-messages");
+const path = `${bat.id}/voice-1.m4a`;
+const sound = { contentType: "audio/mp4" };
+assert.ifError((await voice(bat).upload(path, jpeg, sound)).error);
+assert.ok((await voice(bat).upload(`${dorj.id}/voice-1.m4a`, jpeg, sound)).error, "a driver cannot write into another driver's folder");
+assert.ok((await voice(bat).upload(`${bat.id}/voice-2.m4a`, jpeg, { contentType: "text/html" })).error, "only sound");
+assert.ok((await voice(dorj).createSignedUrl(path, 60)).error, "nobody else hears an unsent recording");
+const [inGroup, outside] = [heard.length, overheard.length];
+const sent = await bat.client
+  .from("messages")
+  .insert({ driver_id: bat.id, body: "", group_id: made.data, audio_path: path, audio_seconds: 3, audio_levels: [20, 80] })
+  .select("id, message_reactions(driver_id, emoji)")
+  .single();
+assert.ifError(sent.error);
+assert.ifError((await dorj.client.from("message_reactions").insert({ message_id: sent.data.id, driver_id: dorj.id, emoji: "👍" })).error);
+const seen = await bat.client.from("messages").select("id, message_reactions(driver_id, emoji)").eq("group_id", made.data);
+assert.deepEqual(seen.data, [{ id: sent.data.id, message_reactions: [{ driver_id: dorj.id, emoji: "👍" }] }]);
+const link = await voice(dorj).createSignedUrl(path, 60);
+assert.ifError(link.error);
+assert.equal((await fetch(link.data.signedUrl)).status, 200, "a member plays it");
+assert.ok((await voice(outsider).createSignedUrl(path, 60)).error, "an outsider does not");
+assert.ok((await voice(bat).upload(path, jpeg, { ...sound, upsert: true })).error, "a sent recording cannot be swapped");
+await voice(bat).remove([path]);
+assert.equal((await admin.storage.from("voice-messages").list(bat.id)).data.length, 1, "nor removed while its message stands");
+assert.equal((await outsider.client.from("messages").select("id").eq("group_id", made.data)).data.length, 0);
+await new Promise((r) => setTimeout(r, 4000));
+assert.equal(heard.length, inGroup + 1, "a member hears the group live");
+assert.equal(overheard.length, outside, "an outsider hears nothing from it");
+
 assert.ifError((await bat.client.rpc("delete_account")).error);
 assert.equal((await admin.auth.admin.getUserById(bat.id)).data.user, null);
 // The app removes the photos right after the account, with the session it still holds.
 await photos(bat).remove([`${bat.id}/1.jpg`]);
 assert.equal((await admin.storage.from("truck-photos").list(bat.id)).data.length, 0, "photos are gone too");
+await voice(bat).remove([path]);
+assert.equal((await admin.storage.from("voice-messages").list(bat.id)).data.length, 0, "and recordings");
 
-console.log("Sign-in, photos, live chat and account deletion work.");
+console.log("Sign-in, photos, live chat, groups, voice messages and account deletion work.");
 process.exit(0);

@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
+import { removeVoices } from '../lib/voice';
 import { truckPhoto } from '../lib/trucks';
 import { removePhotos } from '../lib/photos';
 import { scheduleBusyReminder, stopTracking } from '../lib/tracking';
@@ -67,6 +68,7 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
       if (error) throw error;
       await removePhotos(driver.id); // The profile photo can be removed only once the profile is gone.
       await stopTracking();
+      await removeVoices(driver.id);
       await scheduleBusyReminder(false);
       await supabase.auth.signOut({ scope: 'local' });
     } catch (e) {

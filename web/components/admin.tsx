@@ -253,9 +253,9 @@ function Dashboard() {
             <p>
               <a href={`tel:${m.phone}`}>{m.phone}</a>, <b>{m.plate}</b>
             </p>
-            <blockquote>{m.body}</blockquote>
+            {m.body ? <blockquote>{m.body}</blockquote> : m.audio ? <audio controls preload="none" src={m.audio} /> : <p>Дуут мессежийн файл олдсонгүй</p>}
             <p>
-              {date(m.created_at)}, {m.reports} хүн мэдээлсэн
+              {m.group_name ? `"${m.group_name}" групп` : "Бүх жолоочийн чат"}, {date(m.created_at)}, {m.reports} хүн мэдээлсэн
             </p>
             <div className="actions">
               <button className="secondary" onClick={() => act("messages", { message: m.id, remove: false })}>

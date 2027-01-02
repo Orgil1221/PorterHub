@@ -29,7 +29,7 @@ const profile = { p_name: 'Бат', p_vehicle_type: 'porter', p_vehicle_model: '
 assert.ifError((await client.rpc('save_profile', profile)).error);
 assert.ifError((await admin.rpc('set_approval', { p_driver: data.user.id, p_approval: 'approved' })).error);
 
-for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']) {
+for (const p of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS', 'RECORD_AUDIO']) {
   shell('pm', 'grant', APP, `android.permission.${p}`);
 }
 // A slow emulator likes to cover the screen with "Pixel Launcher isn't responding".
@@ -97,7 +97,37 @@ await find(/Тохирсон уу\?/);
 picture('call-question');
 await tap(/^Чат$/);
 await find(/^Мессеж$|Бүх жолоочид/);
+// Speak and send: two taps on the same spot. The moving sound bars keep the screen from being read in between.
+const talk = await find(/^Дуугаар ярих$/);
+shell('input', 'tap', ...talk);
+await sleep(5000);
+picture('recording');
+shell('input', 'tap', ...talk);
+let spoken;
+for (let i = 0; !spoken; i++) {
+  assert.ok(i < 10, 'no voice message arrived');
+  await sleep(3000);
+  spoken = (await admin.from('messages').select('audio_path, audio_seconds').not('audio_path', 'is', null)).data[0];
+}
+const file = await admin.storage.from('voice-messages').download(spoken.audio_path);
+assert.ifError(file.error);
+console.log(`voice message sent: ${spoken.audio_seconds} s, ${file.data.size} bytes`);
+assert.ok(spoken.audio_seconds >= 3 && file.data.size > 1000);
+await tap(/^Дуут мессеж сонсох/);
+await sleep(2000);
 picture('chat');
+await sleep(8000);
+await find(/^Дуут мессеж сонсох/); // it played to the end, without an error
+assert.ok(!shell('cat', '/sdcard/ui.xml').includes('тоглуулж чадсангүй'), 'the voice message plays');
+await tap(/^Дуут дуудлага$/);
+await find(/^Тун удахгүй$/);
+picture('call-screen');
+await tap(/^Дуудлагын дэлгэцийг хаах$/);
+await tap(/^Групп$/);
+await find(/^Шинэ групп$/);
+picture('new-group');
+await tap(/^Хаах$/);
+console.log('voice message played; call and group screens open');
 await tap(/^Профайл$/);
 await find(/^Дуудлага$/);
 picture('profile');

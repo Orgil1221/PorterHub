@@ -1,4 +1,5 @@
-import type { Ad, Driver, FleetTruck, Message, MyOrder, OpenOrder, Status } from './types';
+import { demoChat, demoChatTable } from './demoChat';
+import type { Ad, Driver, FleetTruck, MyOrder, OpenOrder, Status } from './types';
 
 // Stands in for the server so every screen can be seen without Supabase: EXPO_PUBLIC_DEMO=1.
 // Everything here is invented and is forgotten when the app restarts. Any phone number signs in with DEMO_CODE.
@@ -45,12 +46,6 @@ const others: FleetTruck[] = (
 ).map(([name, vehicle_type, status, dLat, dLng], i) => ({
   id: `demo-${i}`, name, vehicle_type, status, lat: CENTER.lat + dLat, lng: CENTER.lng + dLng,
 }));
-
-let messages: Message[] = [
-  { id: 3, driver_id: 'demo-2', author_name: 'Тэмүүлэн', body: 'Яармаг руу хоёр машин хэрэгтэй хүн залгалаа. Сул хүн байна уу?', created_at: ago(6) },
-  { id: 2, driver_id: 'demo-0', author_name: 'Ганзориг', body: 'Нарны замд түгжрэлтэй байна, Энхтайваны гүүрээр яваарай.', created_at: ago(25) },
-  { id: 1, driver_id: 'demo-3', author_name: 'Энхтуяа', body: 'Сайн байцгаана уу', created_at: ago(180) },
-];
 
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ulaanbaatar' });
 let ads: Ad[] = (
@@ -166,18 +161,14 @@ const functions: Record<string, (args: Args) => unknown> = {
   delete_account: () => { me = null; },
 };
 
-function table(name: string, body: Args | null): unknown {
+function table(name: string): unknown {
   if (name === 'vehicle_types') return types;
   if (name === 'calls') return currentCall() ? [call] : [];
   if (name === 'drivers') {
     if (me?.approval === 'pending' && Date.now() - savedAt > APPROVAL_MS) me = { ...me, approval: 'approved' };
     return me ? [me] : [];
   }
-  if (name === 'messages' && body) {
-    messages = [{ id: ++lastId, driver_id: ME, author_name: me?.name ?? '', body: body.body, created_at: new Date().toISOString() }, ...messages];
-    return [messages[0]];
-  }
-  return name === 'messages' ? messages : [];
+  return [];
 }
 
 const json = (data: unknown, status = 200) =>
@@ -189,7 +180,8 @@ export const DEMO_CODE = '123456';
 
 /** Answers the requests the Supabase client would send over the network. */
 export async function demoFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const [, service, , name, detail] = new URL(String(input instanceof Request ? input.url : input)).pathname.split('/');
+  const url = new URL(String(input instanceof Request ? input.url : input));
+  const [, service, , name, detail] = url.pathname.split('/');
   if (service === 'auth') {
     if (name === 'verify' && JSON.parse(String(init?.body)).token !== DEMO_CODE) return json({ error_code: 'otp_expired', msg: 'Token has expired or is invalid' }, 403);
     if (name === 'verify') return json({ access_token: 'e30.e30.demo', refresh_token: 'demo', token_type: 'bearer', expires_in: 365 * 86_400, user });
@@ -198,7 +190,11 @@ export async function demoFetch(input: RequestInfo | URL, init?: RequestInit): P
   if (service === 'storage') return json(init?.method === 'POST' && detail === 'list' ? [] : { Id: 'demo', Key: 'demo' });
 
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
-  const data = name === 'rpc' ? functions[detail]?.(body ?? {}) : table(name, body);
+  const chat = me && demoChat(me);
+  const data =
+    name === 'rpc' ? (functions[detail] ?? chat?.[detail])?.(body ?? {})
+    : me && name.startsWith('message') ? demoChatTable(name, me, init?.method ?? 'GET', url.searchParams, body)
+    : table(name);
   const one = new Headers(init?.headers).get('accept')?.includes('vnd.pgrst.object');
   if (!one || !Array.isArray(data)) return json(data);
   return data.length ? json(data[0]) : json({ code: 'PGRST116', message: 'no rows', details: 'The result contains 0 rows', hint: null }, 406);
