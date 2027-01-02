@@ -1,11 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, PanResponder, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
 import type { ChatDriver, ChatRoom } from '../lib/types';
 import { Button, colors, Notice, styles } from '../ui';
 import { CallScreen } from './CallScreen';
+import { Drawer } from './Drawer';
 import { GroupMembers, NewGroup } from './Groups';
 import { People, RoundButton, roomKey, roomName } from './people';
 import { Room } from './Room';
@@ -14,32 +14,14 @@ const SEEN = 'chat-seen';
 const LAST_ROOM = 'chat-room';
 const REFRESH_MS = 20_000;
 
-function RoomButton({ emoji, label, on, unread, onPress }: { emoji: string; label: string; on?: boolean; unread?: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={unread ? `${label}, шинэ мессежтэй` : label}
-      accessibilityState={{ selected: on }}
-      onPress={onPress}
-      style={({ pressed }) => [{ width: 84, paddingHorizontal: 4, alignItems: 'center', gap: 3 }, pressed && styles.pressed]}
-    >
-      <View style={{ width: 56, height: 56, borderRadius: on ? 18 : 28, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: on ? colors.blue : colors.ground, backgroundColor: on ? '#e4ecff' : colors.ground }}>
-        {emoji === '+' ? <Ionicons name="add" size={30} color={colors.blue} /> : <Text style={{ fontSize: 26, lineHeight: 34 }}>{emoji}</Text>}
-        {unread && <View style={{ position: 'absolute', top: -2, right: -2, width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: colors.white, backgroundColor: '#e5342a' }} />}
-      </View>
-      <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[styles.label, { fontSize: 12, color: on ? colors.blue : colors.muted }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-/** All chats along the top, the open one below: the last one opens by itself, so talking is two taps from anywhere. */
+/** The open chat, with the others in a panel on the left. The last one opens by itself, so talking is two taps from anywhere. */
 export function ChatTab({ driverId }: { driverId: string }) {
   const [rooms, setRooms] = useState<ChatRoom[] | null>(null);
   const [drivers, setDrivers] = useState<ChatDriver[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [seen, setSeen] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState('');
-  const [sheet, setSheet] = useState<'new' | 'members' | 'call' | null>(null);
+  const [sheet, setSheet] = useState<'chats' | 'new' | 'members' | 'call' | null>(null);
 
   const load = useCallback(async () => {
     const [list, people] = await Promise.all([supabase.rpc('chat_rooms'), supabase.rpc('chat_drivers')]);
@@ -89,6 +71,14 @@ export function ChatTab({ driverId }: { driverId: string }) {
 
   const people = useMemo(() => new Map(drivers.map((d) => [d.id, d])), [drivers]);
 
+  // A swipe to the right anywhere on the chat opens the panel too.
+  const swipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => g.dx > 24 && g.dx > 2.5 * Math.abs(g.dy),
+      onPanResponderGrant: () => setSheet('chats'),
+    }),
+  ).current;
+
   if (!rooms?.length || open === null || seen === null) {
     return error ? (
       <View style={styles.content}>
@@ -100,27 +90,17 @@ export function ChatTab({ driverId }: { driverId: string }) {
 
   // A group the driver is no longer in falls back to the chat of everyone.
   const room = rooms.find((r) => roomKey(r) === open) ?? rooms[0];
+  const unread = (r: ChatRoom) => r !== room && (r.last_message ?? 0) > (seen[roomKey(r)] ?? 0);
   return (
     <People.Provider value={people}>
-      <View style={{ flex: 1 }}>
-        <View style={{ paddingTop: 10 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8 }}>
-            {rooms.map((r) => (
-              <RoomButton
-                key={roomKey(r)}
-                emoji={r.emoji ?? '🚛'}
-                label={roomName(r)}
-                on={r === room}
-                unread={r !== room && (r.last_message ?? 0) > (seen[roomKey(r)] ?? 0)}
-                onPress={() => choose(roomKey(r))}
-              />
-            ))}
-            <RoomButton emoji="+" label="Групп" onPress={() => setSheet('new')} />
-          </ScrollView>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.line }}>
+      <View style={{ flex: 1 }} {...swipe.panHandlers}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderColor: colors.line }}>
+          <View>
+            <RoundButton icon="menu" label={rooms.some(unread) ? 'Чатууд, шинэ мессежтэй' : 'Чатууд'} color={colors.ink} onPress={() => setSheet('chats')} />
+            {rooms.some(unread) && <View pointerEvents="none" style={{ position: 'absolute', top: -1, right: -1, width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: colors.white, backgroundColor: '#e5342a' }} />}
+          </View>
           <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={[styles.subtitle, { fontSize: 20 }]}>{roomName(room)}</Text>
+            <Text numberOfLines={1} style={[styles.subtitle, { fontSize: 20 }]}>{room.emoji ?? '🚛'} {roomName(room)}</Text>
             <Text style={styles.muted}>{(room.members ?? drivers).length} жолооч</Text>
           </View>
           {room.id !== null && <RoundButton icon="people" label="Группын гишүүд" onPress={() => setSheet('members')} />}
@@ -128,6 +108,9 @@ export function ChatTab({ driverId }: { driverId: string }) {
         </View>
         <Room key={roomKey(room)} room={room} driverId={driverId} onSeen={markSeen} />
       </View>
+      {sheet === 'chats' && (
+        <Drawer rooms={rooms} open={room} unread={unread} onChoose={(r) => choose(roomKey(r))} onNew={() => setSheet('new')} onClose={() => setSheet(null)} />
+      )}
       {sheet === 'new' && (
         <NewGroup
           driverId={driverId}

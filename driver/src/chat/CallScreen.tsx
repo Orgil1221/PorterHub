@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { StatusBar } from 'expo-status-bar';
 import { type ComponentProps, useRef } from 'react';
 import { Animated, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,6 +39,7 @@ export function CallScreen({ room, driverId, onClose }: { room: ChatRoom; driver
 
   return (
     <Modal visible animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      <StatusBar style="light" />
       <View style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom + 12, backgroundColor: dark.ground }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Чат руу буцах" onPress={onClose} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: dark.panel }}>
