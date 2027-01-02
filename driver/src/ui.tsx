@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ComponentProps, type ReactNode, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
 export const colors = {
   blue: '#1d4fc4',
@@ -33,9 +33,12 @@ type Icon = ComponentProps<typeof Ionicons>['name'];
 
 export function Brand({ size = 24 }: { size?: number }) {
   return (
-    <Text style={[semibold, { fontSize: size, letterSpacing: -0.5, color: colors.white }]}>
-      Teever<Text style={[bold, { color: colors.amber }]}>Hub</Text>
-    </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.36 }}>
+      <Image source={require('../assets/logo.webp')} style={{ height: size * 1.5, width: size * 1.5 * (240 / 152) }} accessible={false} />
+      <Text style={[semibold, { fontSize: size, letterSpacing: -0.5, color: colors.white }]}>
+        Teever<Text style={[bold, { color: colors.amber }]}>Hub</Text>
+      </Text>
+    </View>
   );
 }
 

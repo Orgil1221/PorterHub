@@ -12,7 +12,9 @@
       "package": "mn.teeverhub.driver",
       "adaptiveIcon": {
         "backgroundColor": "#1d4fc4",
-        "foregroundImage": "./assets/icon-foreground.png"
+        "foregroundImage": "./assets/icon-foreground.png",
+        "backgroundImage": "./assets/icon-background.png",
+        "monochromeImage": "./assets/icon-one-colour.png"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -37,6 +39,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification.png",
           "color": "#1d4fc4"
         }
       ],
