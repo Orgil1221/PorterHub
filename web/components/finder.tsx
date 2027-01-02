@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { NAME_KEY } from "@/lib/account";
 import { estimate, roadMetres, shortPrice, showPrice } from "@/lib/price";
 import { commonTypes, groupTypes } from "@/lib/fleet";
-import { ONLINE_DEMO, truckModel, type CustomerOrder, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
+import { ONLINE_DEMO, truckPicture, type CustomerOrder, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
 import { Brand } from "./brand";
 import { KnownLink, KnownList, SaveButton, useKnown } from "./known";
 import { Tags } from "./tags";
@@ -503,7 +503,7 @@ function AccountButton() {
 const freeText = (count: number) => (count ? `${count} сул` : "Одоо алга");
 const TypePhoto = ({ code }: { code: string }) => (
   // eslint-disable-next-line @next/next/no-img-element
-  <img src={`/trucks/${truckModel(code)}-photo.webp`} alt="" />
+  <img src={truckPicture(code, "-photo")} alt="" />
 );
 
 function TypeTiles({ types, counts, onType, onAll }: { types: VehicleType[]; counts: Record<string, number> | null; onType: (code: string) => void; onAll: () => void }) {
@@ -696,7 +696,7 @@ function RateJob({ typeName }: { typeName: (code: string) => string }) {
 function Photo({ truck }: { truck: Pick<Truck, "vehicle_type" | "photo"> }) {
   // Driver photos are already small uploads, so they are served as they are.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className="photo" src={truck.photo ?? `/trucks/${truckModel(truck.vehicle_type)}-photo.webp`} alt="" />;
+  return <img className="photo" src={truck.photo ?? truckPicture(truck.vehicle_type, "-photo")} alt="" />;
 }
 
 function MyTruckCard({ truck, typeName }: { truck: MyTruck; typeName: string }) {
