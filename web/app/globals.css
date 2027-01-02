@@ -289,6 +289,23 @@ select { display: block; width: 100%; min-height: 50px; margin-top: 6px; padding
 .rating small, .who .rating small { display: inline; font-weight: 400; color: var(--muted); }
 .distance { padding: 5px 10px; border-radius: 10px; background: var(--mint); font-weight: 650; color: var(--free); white-space: nowrap; }
 
+/* Drivers the customer called or saved */
+.save { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 48px; min-height: 48px; border-radius: 14px; font-weight: 650; }
+.save svg, .known-link svg { flex: none; width: 24px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; transition: fill 0.15s ease-out; }
+.save.worded { min-height: 44px; padding: 0 14px 0 11px; background: var(--ground); font-size: 15px; }
+.save[aria-pressed="true"] svg, .known-link svg { fill: var(--red); stroke: var(--red); }
+.known-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 14px; border-radius: 16px; background: var(--ground); text-align: left; }
+.known-link svg { width: 26px; }
+.known-link .who strong { font-size: 16px; }
+.known h2 { font-size: 15px; color: var(--muted); font-weight: 650; }
+.known .trucks { margin-top: 0; }
+.known li { display: flex; align-items: center; gap: 4px; margin-right: -8px; }
+.known li > button:first-child { flex: 1; min-width: 0; }
+.known li > button:disabled { cursor: default; }
+.known li > button:disabled .photo { opacity: 0.55; }
+.trucks .save { width: 48px; padding: 0; justify-content: center; }
+.distance.none { background: var(--ground); color: var(--muted); font-weight: 500; }
+
 .skeleton { display: grid; gap: 12px; }
 .skeleton span { height: 68px; border-radius: 14px; background: var(--ground); animation: pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: 0.45; } }
@@ -302,7 +319,8 @@ select { display: block; width: 100%; min-height: 50px; margin-top: 6px; padding
 .detail > * + * { margin-top: 12px; }
 .detail { max-width: 560px; margin-inline: auto; }
 .back { min-height: 44px; color: var(--blue); font-weight: 600; }
-.detail .back + .head { margin-top: 4px; }
+.detail-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.detail .detail-top + .head { margin-top: 4px; }
 .state { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; padding: 12px 14px; border-radius: 12px; background: var(--ground); }
 .state.free { background: var(--mint); }
 .state.free b { color: var(--free); }

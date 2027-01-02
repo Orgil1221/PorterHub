@@ -7,6 +7,7 @@ import { estimate, roadMetres, shortPrice, showPrice } from "@/lib/price";
 import { commonTypes, groupTypes } from "@/lib/fleet";
 import { ONLINE_DEMO, truckPicture, type CustomerOrder, type Job, type MyTruck, type Truck, type VehicleType } from "@/lib/types";
 import { Brand } from "./brand";
+import { KnownLink, KnownList, SaveButton, useKnown } from "./known";
 import { Tags } from "./tags";
 import { offset, type Point, type Trip } from "./map-view";
 import { EMPTY, km, OrderCard, OrderForm, OrderOffer, Stop, useName, type Draft } from "./order";
@@ -33,6 +34,7 @@ type View =
   | { name: "home" }
   | { name: "search" | "point"; which: Which; code?: string }
   | { name: "all" }
+  | { name: "known" }
   | { name: "type" | "order"; code: string };
 const HOME: View = { name: "home" };
 type Size = "home" | "half" | "fit" | "full";
@@ -62,6 +64,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
   // Nobody means the square where the map happens to open, unless they say so.
   const [chosen, setChosen] = useState(false);
   const [selected, setSelected] = useState<Truck | null>(null);
+  const { known, free, failed, called, save, clear } = useKnown(point, mine);
 
   const type = view.name === "type" ? view.code : "";
   const typeName = (code: string) => types.find((t) => t.code === code)?.name ?? code;
@@ -211,12 +214,16 @@ export function Finder({ types }: { types: VehicleType[] }) {
 
   // Right after a type is chosen, the list still holds every type.
   const visible = trucks?.filter((t) => !type || t.vehicle_type === type) ?? null;
+  // A driver the customer knows can be free without being among the nearest that the map shows.
+  const selectedNow = selected && (trucks?.find((t) => t.id === selected.id) ?? free?.find((t) => t.id === selected.id));
+  const onMap = selectedNow && visible && !visible.some((t) => t.id === selectedNow.id) ? [...visible, selectedNow] : (visible ?? []);
   const select = (id: string) => setSelected(visible?.find((t) => t.id === id) ?? null);
 
   const size: Size = selected || view.name === "point" ? "fit" : view.name === "home" ? "home" : view.name === "type" && !tall ? "half" : "full";
   const pull = (up: boolean) => {
     if (view.name === "type" && up !== tall) return up || tall ? setTall(up) : show(HOME);
     if (view.name === "type") return up ? undefined : show(HOME);
+    if (up && view.name !== "home") return;
     show(up ? { name: "all" } : HOME);
   };
 
@@ -295,7 +302,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
           <Map
             start={SUKHBAATAR_SQUARE}
             moveTo={moveTo}
-            trucks={visible ?? []}
+            trucks={onMap}
             mine={mine}
             trip={trip}
             selected={selected?.id ?? null}
@@ -322,8 +329,11 @@ export function Finder({ types }: { types: VehicleType[] }) {
       {selected ? (
         <TruckDetail
           key={selected.id}
-          truck={selected}
-          free={trucks?.some((t) => t.id === selected.id) ?? true}
+          truck={selectedNow ?? selected}
+          free={!trucks || Boolean(selectedNow)}
+          saved={known.some((d) => d.id === selected.id && d.saved)}
+          onSave={(saved) => save(selected, saved)}
+          onCalled={() => called(selected)}
           typeName={typeName(selected.vehicle_type)}
           price={showPrice(estimate(types.find((t) => t.code === selected.vehicle_type)))}
           to={to}
@@ -379,6 +389,7 @@ export function Finder({ types }: { types: VehicleType[] }) {
               {mine && <MyTruckCard truck={mine} typeName={typeName(mine.vehicle_type)} />}
               {alerts}
               <TypeTiles types={types} counts={counts} onType={(code) => show({ name: "type", code })} onAll={() => show({ name: "all" })} />
+              <KnownLink known={known} free={free} onClick={() => show({ name: "known" })} />
               <AdsLink />
               <RateJob typeName={typeName} />
               <div className="wide-only">
@@ -388,6 +399,11 @@ export function Finder({ types }: { types: VehicleType[] }) {
               </div>
             </>
           )}
+        </>
+      ) : view.name === "known" ? (
+        <>
+          <BackTitle title="Миний жолооч нар" onBack={() => show(HOME)} />
+          <KnownList known={known} free={free} failed={failed} typeName={typeName} distance={distance} onOpen={setSelected} onSave={save} onClear={clear} />
         </>
       ) : view.name === "all" ? (
         <>
@@ -707,6 +723,9 @@ function MyTruckCard({ truck, typeName }: { truck: MyTruck; typeName: string }) 
 function TruckDetail({
   truck,
   free,
+  saved,
+  onSave,
+  onCalled,
   typeName,
   price,
   to,
@@ -716,6 +735,9 @@ function TruckDetail({
 }: {
   truck: Truck;
   free: boolean;
+  saved: boolean;
+  onSave: (saved: boolean) => void;
+  onCalled: () => void;
   typeName: string;
   price: string;
   to: Place | null;
@@ -742,6 +764,7 @@ function TruckDetail({
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
       setContact(body);
+      onCalled();
       if (!ONLINE_DEMO) location.href = `tel:${body.phone}`;
     } catch (e) {
       setError(CALL_ERRORS[(e as Error).message] ?? "Холбогдож чадсангүй. Дахин оролдоно уу.");
@@ -755,9 +778,12 @@ function TruckDetail({
 
   return (
     <div className="detail">
-      <button className="back" onClick={onClose}>
-        ← Бусад машин
-      </button>
+      <div className="detail-top">
+        <button className="back" onClick={onClose}>
+          ← Бусад машин
+        </button>
+        <SaveButton saved={saved} onSave={onSave} />
+      </div>
       <div className="head">
         <Photo truck={truck} />
         <div>

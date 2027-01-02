@@ -85,6 +85,12 @@ const here = "trucks?lat=47.9185&lng=106.9176";
 const seen = (await customer("GET", here)).body.trucks.find((t) => t.id === driver.id);
 assert.ok(seen && seen.insured && !("phone" in seen) && !("plate" in seen), "trucks are listed without numbers");
 assert.equal((await customer("GET", "trucks?lat=x")).status, 400);
+// The drivers a browser remembers: who still exists, and who is free.
+const known = (ids) => browser()("GET", `known?ids=${ids}&lat=47.9185&lng=106.9176`);
+const remembered = (await known(`${driver.id},${signedIn.user.id}`)).body;
+assert.deepEqual(remembered.known, [driver.id], "whoever is no driver is left out");
+assert.deepEqual(remembered.free, [seen], "a free one looks as on the map");
+assert.equal((await known("x")).status, 400);
 assert.deepEqual((await customer("POST", "call", { driver: driver.id })).body, { phone: "+97699000002", plate: "1234УБА" });
 assert.equal((await customer("POST", "report", { driver: driver.id, reason: "Ирээгүй" })).status, 200);
 assert.equal((await browser()("POST", "report", { driver: driver.id, reason: "Ирээгүй" })).status, 403, "only callers complain");
@@ -108,6 +114,7 @@ assert.equal(mine.phone, "88112233");
 ok(await driver.client.rpc("answer_call", { p_call: mine.call_id, p_agreed: true, p_price: 150000 }));
 const after = (await customer("GET", here)).body;
 assert.ok(after.order === null && after.mine.id === driver.id, "the customer follows the truck");
+assert.deepEqual((await known(driver.id)).body, { known: [driver.id], free: [] }, "a busy driver shows nothing but the id");
 
 // Rating comes an hour after agreeing.
 assert.equal((await customer("GET", "rate")).body, null);
