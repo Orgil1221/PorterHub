@@ -1,9 +1,13 @@
+import pictures from "./truck-pictures.json";
+
 /** Shown online with invented drivers and no database. See lib/demo.ts. */
 export const ONLINE_DEMO = process.env.NEXT_PUBLIC_ONLINE_DEMO === "1";
 
 const DRAWN = ["porter", "bongo", "amjirgaa", "mayati", "kran", "tonn5", "samosval", "shlanz"];
 /** Which of the drawn trucks in public/trucks stands for this type. Types added by an admin look like a Porter. */
 export const truckModel = (type: string) => (DRAWN.includes(type) ? type : "porter");
+/** Address of a truck's picture: its directions seen from above (""), those for the tilted map ("-3d"), or the one for lists. */
+export const truckPicture = (type: string, kind: "" | "-3d" | "-photo") => `/trucks/${truckModel(type)}${kind}.webp?v=${pictures.version}`;
 
 /** Kinds of bed, in the driver app's words (driver/src/lib/types.ts), with what each means for the customer. */
 export const BODIES: Record<string, { name: string; detail: string }> = {
