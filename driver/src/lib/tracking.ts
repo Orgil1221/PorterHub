@@ -85,6 +85,7 @@ export async function announceOrders(orders: OpenOrder[]) {
       body: one ? lines(first) : fresh.map((o) => `${route(o)}, ${showPrice(o)}`).join('\n'),
       data: { order: first.id, orders: fresh.map((o) => o.id) },
       color: '#1d4fc4',
+      threadIdentifier: `order-${first.id}`, // else Android folds it together with the tracking notice, and the details are hidden
       ...(one && { categoryIdentifier: ORDER_ACTIONS }),
     },
     trigger: { channelId: ORDERS_CHANNEL },
