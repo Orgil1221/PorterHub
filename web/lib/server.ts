@@ -52,7 +52,7 @@ export const fail = (error: string, status: number) => Response.json({ error }, 
 
 /** Maps errors raised on purpose by the database functions to a status; logs everything else. */
 export function dbFail(error: { message: string; code?: string }): Response {
-  const known: Record<string, number> = { not_available: 409, rate_limited: 429, call_first: 403, job_not_found: 404, phone_not_verified: 403, too_many_ads: 429, bad_date: 400, order_exists: 409 };
+  const known: Record<string, number> = { not_available: 409, rate_limited: 429, call_first: 403, job_not_found: 404, phone_not_verified: 403, too_many_ads: 429, bad_date: 400, order_exists: 409, documents_changed: 409, note_required: 400 };
   const status = known[error.message];
   if (status) return fail(error.message, status);
   console.error(error);

@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, ScrollView, Text, View } from 'react-native';
 import { explain, supabase } from '../lib/supabase';
 import { truckPhoto } from '../lib/trucks';
-import { removePhotos } from '../lib/photos';
+import { BUCKET, DOCUMENTS, removePhotos } from '../lib/photos';
 import { scheduleBusyReminder, stopTracking } from '../lib/tracking';
 import { BODIES, insuredName, type Driver, type VehicleType } from '../lib/types';
 import { Button, Choice, colors, Notice, styles } from '../ui';
+import { Verification } from './Verification';
 
 type Stats = { calls: number; agreed: number; free_minutes: number; rating: number | null; ratings: number };
 type Day = { day: string; calls: number; agreed: number; income: number };
@@ -63,9 +64,10 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
   const deleteAccount = async () => {
     setBusy(true);
     try {
+      await removePhotos(DOCUMENTS, driver.id);
       const { error } = await supabase.rpc('delete_account');
       if (error) throw error;
-      await removePhotos(driver.id); // The profile photo can be removed only once the profile is gone.
+      await removePhotos(BUCKET, driver.id).catch(console.warn); // The profile photo can be removed only once the profile is gone.
       await stopTracking();
       await scheduleBusyReminder(false);
       await supabase.auth.signOut({ scope: 'local' });
@@ -109,6 +111,8 @@ export function ProfileTab({ driver, types, onEdit }: { driver: Driver; types: V
           )}
         </View>
       </View>
+
+      <Verification userId={driver.id} />
 
       <Choice options={PERIODS} value={days} onChange={setDays} />
       {error !== '' && <Notice>{error}</Notice>}

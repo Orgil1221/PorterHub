@@ -89,6 +89,41 @@ assert.deepEqual((await customer("POST", "call", { driver: driver.id })).body, {
 assert.equal((await customer("POST", "report", { driver: driver.id, reason: "Ирээгүй" })).status, 200);
 assert.equal((await browser()("POST", "report", { driver: driver.id, reason: "Ирээгүй" })).status, 403, "only callers complain");
 
+// Verification: the admin sees the two photos and decides, the photos go, and customers see the mark.
+const papers = driver.client.storage.from("driver-documents");
+async function sendPapers(n) {
+  const paths = [`${driver.id}/${n}-license.jpg`, `${driver.id}/${n}-certificate.jpg`];
+  for (const path of paths) ok(await papers.upload(path, new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { contentType: "image/jpeg" }));
+  ok(await driver.client.rpc("submit_documents", { p_license_path: paths[0], p_certificate_path: paths[1] }));
+}
+const filesLeft = async () => ok(await admin.storage.from("driver-documents").list(driver.id)).length;
+const marked = async () => (await customer("GET", here)).body.trucks.find((t) => t.id === driver.id).verified;
+await sendPapers(1);
+assert.equal((await browser()("GET", "admin/documents")).status, 401);
+assert.equal((await browser(driver.token)("GET", "admin/documents")).status, 403, "drivers cannot see the queue");
+assert.equal((await browser(driver.token)("POST", "admin/documents", { driver: driver.id, submitted_at: "2026-01-01", verified: true })).status, 403);
+assert.equal((await boss("GET", "admin/summary")).body.documents, 1);
+const [first] = (await boss("GET", "admin/documents")).body;
+assert.equal(first.driver.plate, "1234УБА");
+for (const link of [first.license, first.certificate]) assert.equal((await fetch(link)).status, 200, "the admin can open the photos");
+const decide = (paper, verified, note) => boss("POST", "admin/documents", { driver: driver.id, submitted_at: paper.submitted_at, verified, note });
+assert.equal((await decide({ submitted_at: "2026-01-01" }, true)).body.error, "documents_changed", "an old view cannot be decided on");
+assert.equal((await decide(first, false)).body.error, "note_required");
+assert.equal(await filesLeft(), 2, "nothing is deleted without a decision");
+assert.equal((await decide(first, false, "Бүдэг байна")).status, 200);
+assert.equal(await filesLeft(), 0, "the photos are deleted");
+assert.equal(await marked(), false);
+await sendPapers(2);
+const [again] = (await boss("GET", "admin/documents")).body;
+assert.equal((await decide(again, true)).status, 200);
+assert.equal(await filesLeft(), 0);
+assert.equal(await marked(), true, "customers see the mark");
+assert.deepEqual((await boss("GET", "admin/documents")).body, []);
+const listed = (await boss("GET", "admin/drivers?approval=approved")).body.find((d) => d.id === driver.id);
+assert.equal(listed.documents.state, "verified");
+assert.equal((await decide(listed.documents, false, "Хугацаа дууссан")).status, 200);
+assert.equal(await marked(), false, "the mark can be taken back");
+
 // An order, from the customer to the driver and back.
 const order = { type: "porter", from: { lat: 47.9185, lng: 106.9176, label: "Төв талбай" }, to: { lat: 47.87, lng: 106.82, label: "Яармаг" }, helpers: 1, cargo: "Буйдан", phone: "88112233" };
 for (const bad of [{ type: "rocket" }, { phone: "1" }, { helpers: 9 }, { from: null }, { cargo: "\u0000" }]) {

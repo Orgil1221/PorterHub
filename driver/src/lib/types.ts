@@ -15,6 +15,9 @@ export type Driver = {
   status: Status;
 };
 
+/** The photos sent for the "verified" mark and what the admin decided. The photos are deleted after the decision. */
+export type Documents = { license_path: string; certificate_path: string; state: 'pending' | 'verified' | 'rejected'; note: string | null };
+
 /** Kinds of bed. The website shows the same names (web/lib/types.ts). */
 export const BODIES = [
   { code: 'open', name: 'Задгай тэвштэй', detail: 'Дээрээ онгорхой, намхан хашлагатай' },

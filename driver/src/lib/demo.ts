@@ -1,4 +1,4 @@
-import type { Ad, Driver, FleetTruck, Message, MyOrder, OpenOrder, Status } from './types';
+import type { Ad, Documents, Driver, FleetTruck, Message, MyOrder, OpenOrder, Status } from './types';
 
 // Stands in for the server so every screen can be seen without Supabase: EXPO_PUBLIC_DEMO=1.
 // Everything here is invented and is forgotten when the app restarts. Any phone number signs in with DEMO_CODE.
@@ -29,6 +29,8 @@ let me: Driver | null = {
   plate: '1234УБА', body: 'box', insured: true, photo_path: null, approval: 'approved', review_note: null, status: 'off',
 };
 let savedAt = 0;
+let documents: Documents | null = null;
+let sentAt = 0;
 let position = CENTER;
 let freeSince = 0;
 let call: { id: number; created_at: string } | null = null;
@@ -155,6 +157,10 @@ const functions: Record<string, (args: Args) => unknown> = {
       plate: String(a.p_plate).replace(/\s/g, '').toUpperCase(), body: a.p_body, insured: a.p_insured, photo_path: null, approval: 'pending', review_note: null, status: 'off',
     };
   },
+  submit_documents: (a) => {
+    sentAt = Date.now();
+    documents = { license_path: a.p_license_path, certificate_path: a.p_certificate_path, state: 'pending', note: null };
+  },
   report_message: () => null,
   open_ads: () => ads,
   call_ad: (a) => {
@@ -172,6 +178,10 @@ function table(name: string, body: Args | null): unknown {
   if (name === 'drivers') {
     if (me?.approval === 'pending' && Date.now() - savedAt > APPROVAL_MS) me = { ...me, approval: 'approved' };
     return me ? [me] : [];
+  }
+  if (name === 'driver_documents') {
+    if (documents?.state === 'pending' && Date.now() - sentAt > APPROVAL_MS) documents = { ...documents, state: 'verified' };
+    return documents ? [documents] : [];
   }
   if (name === 'messages' && body) {
     messages = [{ id: ++lastId, driver_id: ME, author_name: me?.name ?? '', body: body.body, created_at: new Date().toISOString() }, ...messages];

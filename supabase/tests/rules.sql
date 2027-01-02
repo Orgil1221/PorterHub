@@ -341,6 +341,56 @@ do $$ begin assert (select (approval, status) = ('pending', 'off') from public.d
 reset role;
 do $$ begin assert not exists (select 1 from public.driver_locations where driver_id = '00000000-0000-0000-0000-00000000000b'), 'position is gone'; end $$;
 
+-- Verification: a driver hands in two photos from their own folder, only the server decides, and the mark goes with a change.
+insert into storage.objects (bucket_id, name) values
+  ('driver-documents', '00000000-0000-0000-0000-00000000000a/1.jpg'), ('driver-documents', '00000000-0000-0000-0000-00000000000a/2.jpg');
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000c');
+select pg_temp.fails_with($$select public.submit_documents('00000000-0000-0000-0000-00000000000c/1.jpg', '00000000-0000-0000-0000-00000000000c/2.jpg')$$, 'not_registered');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+select pg_temp.fails_with($$select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', '00000000-0000-0000-0000-00000000000a/2.jpg')$$, 'bad_document_path');
+do $$ begin assert not exists (select 1 from storage.objects where bucket_id = 'driver-documents'), 'another driver sees no documents'; end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select pg_temp.fails_with($$select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', '00000000-0000-0000-0000-00000000000a/1.jpg')$$, 'bad_document_path');
+select pg_temp.fails_with($$select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', null)$$, 'bad_document_path');
+select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', '00000000-0000-0000-0000-00000000000a/2.jpg');
+select pg_temp.fails_with($$update public.driver_documents set state = 'verified'$$, 'permission denied');
+select pg_temp.fails_with($$select public.review_documents(auth.uid(), now(), true)$$, 'permission denied');
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+do $$ begin assert not exists (select 1 from public.driver_documents), 'nor their state'; end $$;
+set local role anon;
+select pg_temp.fails_with($$select * from public.driver_documents$$, 'permission denied');
+do $$ begin assert not exists (select 1 from storage.objects where bucket_id = 'driver-documents'), 'nor does a visitor'; end $$;
+
+reset role;
+create function pg_temp.review(p_ok boolean, p_note text default null) returns void language sql as $$
+  select public.review_documents(driver_id, submitted_at, p_ok, p_note) from public.driver_documents where driver_id = '00000000-0000-0000-0000-00000000000a';
+$$;
+set local role service_role;
+do $$ begin assert not (select verified from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'no mark while waiting'; end $$;
+select pg_temp.fails_with($$select public.review_documents('00000000-0000-0000-0000-00000000000a', now() - interval '1 day', true)$$, 'documents_changed');
+select pg_temp.fails_with($$select pg_temp.review(false, ' ')$$, 'note_required');
+select pg_temp.review(true);
+do $$ begin assert (select verified from public.nearby_trucks(47.9185, 106.9176) where name = 'Bat'), 'customers see the mark'; end $$;
+set local role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000a');
+select pg_temp.fails_with($$select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', '00000000-0000-0000-0000-00000000000a/2.jpg')$$, 'already_verified');
+select public.save_profile('Bat', 'bongo', 'Kia', '1234 уба', null, 'v1');
+do $$ begin assert (select state from public.driver_documents) = 'verified', 'the model is only a description'; end $$;
+select public.save_profile('Bat', 'bongo', 'Kia', '9999УБА', null, 'v1');
+do $$ begin assert (select state = 'rejected' and note <> '' from public.driver_documents), 'another plate needs another check'; end $$;
+select public.submit_documents('00000000-0000-0000-0000-00000000000a/1.jpg', '00000000-0000-0000-0000-00000000000a/2.jpg');
+reset role;
+select set_config('test.seen', (select submitted_at::text from public.driver_documents), true);
+set local role authenticated;
+select public.save_profile('Baatar', 'bongo', 'Kia', '9999УБА', null, 'v1');
+set local role service_role;
+select pg_temp.fails_with($$select public.review_documents('00000000-0000-0000-0000-00000000000a', current_setting('test.seen')::timestamptz, true)$$, 'documents_changed');
+select pg_temp.review(false, ' Бүдэг байна ');
+set local role authenticated;
+do $$ begin assert (select state || note from public.driver_documents) = 'rejectedБүдэг байна', 'the driver sees why'; end $$;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b');
+
 -- Blocking takes the truck off the map for good.
 set local role service_role;
 select public.set_approval('00000000-0000-0000-0000-00000000000b', 'blocked', ' Гомдол олон ');
@@ -357,6 +407,7 @@ select public.delete_account();
 reset role;
 do $$ begin
   assert not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a'), 'user is gone';
+  assert not exists (select 1 from public.driver_documents), 'documents are gone';
   assert not exists (select 1 from public.calls where driver_id = '00000000-0000-0000-0000-00000000000a'), 'calls are gone';
   assert not exists (select 1 from public.cargo_ads), 'ads are gone';
 end $$;

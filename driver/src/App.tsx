@@ -117,7 +117,7 @@ function SignedIn({ userId }: { userId: string }) {
   }
 
   if (driver.approval !== 'approved') {
-    return <WaitingScreen approval={driver.approval} note={driver.review_note} onRefresh={reload} onEdit={() => setEditing(true)} />;
+    return <WaitingScreen userId={userId} approval={driver.approval} note={driver.review_note} onRefresh={reload} onEdit={() => setEditing(true)} />;
   }
   return <MainScreen driver={driver} types={types} reload={reload} onEdit={() => setEditing(true)} />;
 }
